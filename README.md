@@ -44,6 +44,20 @@ $ npm run start:dev
 $ npm run start:prod
 ```
 
+## Database migrations
+
+The app never changes the database schema when it starts. Apply migrations as a separate step:
+
+```bash
+# development: build, then apply pending migrations
+$ npm run migration:run
+
+# production: once per release, from the new build, before starting the new version
+$ npm run typeorm -- migration:run
+```
+
+`npm run test:e2e` applies pending migrations to the database in `DATABASE_URL` before the tests run.
+
 ## Run tests
 
 ```bash

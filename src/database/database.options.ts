@@ -17,5 +17,9 @@ export function databaseOptions(url: string): DataSourceOptions {
     // Never true against a database whose data you care about: it can drop
     // columns and data. Change the schema with migrations instead.
     synchronize: false,
+    // Migrations run once per release, before the new version starts
+    // (`npm run migration:run`), never on app boot: several instances
+    // starting together would race to apply them.
+    migrationsRun: false,
   };
 }

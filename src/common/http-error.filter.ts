@@ -33,7 +33,7 @@ const PG_ERROR_MAP: Record<string, PgMapping | undefined> = {
 /** Codes for Nest's built-in exceptions (guards, throttler, NotFoundException...). */
 const STATUS_CODE_MAP: Record<number, string | undefined> = {
   [HttpStatus.BAD_REQUEST]: 'VALIDATION_ERROR',
-  [HttpStatus.UNAUTHORIZED]: 'UNAUTHENTICATED',
+  [HttpStatus.UNAUTHORIZED]: 'INVALID_TOKEN',
   [HttpStatus.FORBIDDEN]: 'FORBIDDEN',
   [HttpStatus.NOT_FOUND]: 'NOT_FOUND',
   [HttpStatus.TOO_MANY_REQUESTS]: 'RATE_LIMITED',
@@ -44,6 +44,7 @@ interface RawBody {
   code?: string;
   message?: string | string[];
   details?: ErrorDetail[];
+  errorCode?: string;
 }
 
 @Catch()
@@ -84,7 +85,13 @@ export class HttpErrorFilter implements ExceptionFilter {
       return this.result(status, 'VALIDATION_ERROR', 'Some fields are invalid', body.message.map(toDetail));
     }
 
-    // 3. any other Nest exception: pick a code from the HTTP status
+    // 3. the authentication guard: no credentials vs a bad or expired token
+    if (status === HttpStatus.UNAUTHORIZED) {
+      const code = body.errorCode === 'missing_credentials' ? 'UNAUTHENTICATED' : 'INVALID_TOKEN';
+      return this.result(status, code, exception.message);
+    }
+
+    //  any other Nest exception: pick a code from the HTTP status
     const code = STATUS_CODE_MAP[status] ?? HttpStatus[status] ?? 'ERROR';
     if (status >= 500) this.logger.error(exception);
     return this.result(status, code, exception.message);

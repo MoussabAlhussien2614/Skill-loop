@@ -13,10 +13,8 @@ import { databaseOptions } from '../database/database.options.js';
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => ({
-        ...databaseOptions(config.get('DATABASE_URL', { infer: true })),
-        migrationsRun: true, // apply pending migrations at startup
-      }),
+      useFactory: (config: ConfigService<Env, true>) =>
+        databaseOptions(config.get('DATABASE_URL', { infer: true })),
     }),
   ],
 })

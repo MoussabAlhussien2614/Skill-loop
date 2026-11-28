@@ -1,0 +1,52 @@
+import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
+
+export type WalletTransactionType =
+  | 'WELCOME_BONUS' | 'BOOKING_HOLD' | 'BOOKING_REFUND' | 'BOOKING_PAYMENT'
+  | 'BOOKING_EARNING' | 'DISPUTE_REFUND' | 'DISPUTE_EARNING' | 'ADMIN_ADJUSTMENT';
+
+@Entity('wallet_transactions')
+@Check(
+  'chk_wallet_transactions_type',
+  `"type" IN ('WELCOME_BONUS','BOOKING_HOLD','BOOKING_REFUND','BOOKING_PAYMENT','BOOKING_EARNING','DISPUTE_REFUND','DISPUTE_EARNING','ADMIN_ADJUSTMENT')`,
+)
+// Points never move twice for the same booking, type and user (WAL-R5).
+@Index('uq_wallet_booking_type_user', ['bookingId', 'type', 'userId'], {
+  unique: true,
+  where: '"booking_id" IS NOT NULL',
+})
+@Index('idx_wallet_user_created', ['userId', 'createdAt'])
+export class WalletTransaction {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'user_id', type: 'uuid' })
+  userId!: string;
+
+  @Column({ type: 'varchar', length: 30 })
+  type!: WalletTransactionType;
+
+  @Column({ name: 'available_change', type: 'int' })
+  availableChange!: number;
+
+  @Column({ name: 'held_change', type: 'int' })
+  heldChange!: number;
+
+  @Column({ name: 'available_after', type: 'int' })
+  availableAfter!: number;
+
+  @Column({ name: 'held_after', type: 'int' })
+  heldAfter!: number;
+
+  /** Plain uuid for now: the bookings table (and its foreign key) comes in the Bookings feature. */
+  @Column({ name: 'booking_id', type: 'uuid', nullable: true })
+  bookingId!: string | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  note!: string | null;
+
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy!: string | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+}

@@ -1,0 +1,27 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AuthenticationModule } from '@nestjs/authentication';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import type { Env } from '../config/env.validation.js';
+import { User } from '../users/user.entity.js';
+import { AuthTokensService } from './auth-tokens.service.js';
+import { EmailToken } from './email-token.entity.js';
+import { JwtAuth } from './jwt-auth.provider.js';
+import { RefreshToken } from './refresh-token.entity.js';
+import { RefreshTokenService } from './refresh-token.service.js';
+
+@Module({
+  imports: [
+    AuthenticationModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        accessToken: { key: config.get('JWT_SECRET', { infer: true }), ttl: '15m' },
+        refreshToken: false, // we store hashed refresh tokens ourselves (ERD)
+      }),
+    }),
+    TypeOrmModule.forFeature([User, RefreshToken, EmailToken]),
+  ],
+  providers: [JwtAuth, RefreshTokenService, AuthTokensService],
+  exports: [AuthTokensService, RefreshTokenService],
+})
+export class AuthModule {}

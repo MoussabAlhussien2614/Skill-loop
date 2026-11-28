@@ -1,6 +1,9 @@
-/**
- * Every entity, imported explicitly. The app and the TypeORM CLI both read
- * this list: an entity missing here can't be injected with @InjectRepository()
- * and is ignored by migration:generate.
- */
-export const entities: Array<new () => object> = [];
+import { EmailToken } from '../auth/email-token.entity.js';
+import { RefreshToken } from '../auth/refresh-token.entity.js';
+import { User } from '../users/user.entity.js';
+import { WalletTransaction } from '../wallet/wallet-transaction.entity.js';
+import { WelcomeGrant } from '../wallet/welcome-grant.entity.js';
+
+export const entities: Array<new () => object> = [
+  User, RefreshToken, EmailToken, WelcomeGrant, WalletTransaction,
+];

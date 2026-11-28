@@ -1,4 +1,12 @@
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+  JoinColumn,
+  ManyToOne,
+} from 'typeorm';
+import { User } from '../users/user.entity.js';
 
 /** One welcome bonus per phone number, forever (SRS 3.5). */
 @Entity('welcome_grants')
@@ -11,6 +19,13 @@ export class WelcomeGrant {
 
   @Column({ name: 'user_id', type: 'uuid' })
   userId!: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({
+    name: 'user_id',
+    foreignKeyConstraintName: 'fk_welcome_grants_user',
+  })
+  user?: User;
 
   @Column({ type: 'int' })
   points!: number;

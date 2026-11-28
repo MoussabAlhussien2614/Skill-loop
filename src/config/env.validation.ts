@@ -11,6 +11,9 @@ export const envSchema = z.object({
     protocol: /^postgres(ql)?$/,
     error: 'DATABASE_URL must be a postgres:// connection URL',
   }),
+  JWT_SECRET: z.string().refine((v) => Buffer.byteLength(v) >= 32, {
+    error: 'JWT_SECRET must be at least 32 bytes (generate one: openssl rand -base64 32)',
+  }),
 });
 
 export type Env = z.infer<typeof envSchema>;

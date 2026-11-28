@@ -1,4 +1,14 @@
-import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Check,
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  JoinColumn,
+  ManyToOne,
+} from 'typeorm';
+import { User } from '../users/user.entity.js';
 
 @Entity('email_tokens')
 @Check('chk_email_tokens_type', `"type" IN ('VERIFY_EMAIL', 'RESET_PASSWORD')`)
@@ -9,6 +19,13 @@ export class EmailToken {
   @Index()
   @Column({ name: 'user_id', type: 'uuid' })
   userId!: string;
+
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'user_id',
+    foreignKeyConstraintName: 'fk_email_tokens_user',
+  })
+  user?: User;
 
   @Column({ type: 'varchar', length: 20 })
   type!: 'VERIFY_EMAIL' | 'RESET_PASSWORD';

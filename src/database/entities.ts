@@ -5,5 +5,9 @@ import { WalletTransaction } from '../wallet/wallet-transaction.entity.js';
 import { WelcomeGrant } from '../wallet/welcome-grant.entity.js';
 
 export const entities: Array<new () => object> = [
-  User, RefreshToken, EmailToken, WelcomeGrant, WalletTransaction,
+  User,
+  RefreshToken,
+  EmailToken,
+  WelcomeGrant,
+  WalletTransaction,
 ];

@@ -1,5 +1,10 @@
 import {
-  Check, Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn,
+  Check,
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 
 const decimalToNumber = {
@@ -28,10 +33,22 @@ export class User {
   phone!: string | null;
 
   /** Null for Google-only accounts. Not selected by default: ask for it with addSelect. */
-  @Column({ name: 'password_hash', type: 'varchar', length: 255, nullable: true, select: false })
+  @Column({
+    name: 'password_hash',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+    select: false,
+  })
   passwordHash!: string | null;
 
-  @Column({ name: 'google_id', type: 'varchar', length: 255, unique: true, nullable: true })
+  @Column({
+    name: 'google_id',
+    type: 'varchar',
+    length: 255,
+    unique: true,
+    nullable: true,
+  })
   googleId!: string | null;
 
   @Column({ name: 'photo_url', type: 'varchar', length: 500, nullable: true })
@@ -52,7 +69,12 @@ export class User {
   @Column({ type: 'varchar', length: 10, default: 'ACTIVE' })
   status!: 'ACTIVE' | 'SUSPENDED';
 
-  @Column({ name: 'suspended_reason', type: 'varchar', length: 500, nullable: true })
+  @Column({
+    name: 'suspended_reason',
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+  })
   suspendedReason!: string | null;
 
   @Column({ name: 'suspended_at', type: 'timestamptz', nullable: true })
@@ -70,7 +92,14 @@ export class User {
   @Column({ name: 'points_held', type: 'int', default: 0 })
   pointsHeld!: number;
 
-  @Column({ name: 'rating_avg', type: 'decimal', precision: 3, scale: 2, default: 0, transformer: decimalToNumber })
+  @Column({
+    name: 'rating_avg',
+    type: 'decimal',
+    precision: 3,
+    scale: 2,
+    default: 0,
+    transformer: decimalToNumber,
+  })
   ratingAvg!: number;
 
   @Column({ name: 'rating_count', type: 'int', default: 0 })

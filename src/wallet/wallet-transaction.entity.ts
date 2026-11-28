@@ -1,8 +1,24 @@
-import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Check,
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  JoinColumn,
+  ManyToOne,
+} from 'typeorm';
+import { User } from '../users/user.entity.js';
 
 export type WalletTransactionType =
-  | 'WELCOME_BONUS' | 'BOOKING_HOLD' | 'BOOKING_REFUND' | 'BOOKING_PAYMENT'
-  | 'BOOKING_EARNING' | 'DISPUTE_REFUND' | 'DISPUTE_EARNING' | 'ADMIN_ADJUSTMENT';
+  | 'WELCOME_BONUS'
+  | 'BOOKING_HOLD'
+  | 'BOOKING_REFUND'
+  | 'BOOKING_PAYMENT'
+  | 'BOOKING_EARNING'
+  | 'DISPUTE_REFUND'
+  | 'DISPUTE_EARNING'
+  | 'ADMIN_ADJUSTMENT';
 
 @Entity('wallet_transactions')
 @Check(
@@ -21,6 +37,13 @@ export class WalletTransaction {
 
   @Column({ name: 'user_id', type: 'uuid' })
   userId!: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({
+    name: 'user_id',
+    foreignKeyConstraintName: 'fk_wallet_transactions_user',
+  })
+  user?: User;
 
   @Column({ type: 'varchar', length: 30 })
   type!: WalletTransactionType;

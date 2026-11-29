@@ -11,20 +11,20 @@ import {
 import { User } from '../users/user.entity.js';
 
 export type WalletTransactionType =
-  | 'WELCOME_BONUS'
-  | 'BOOKING_HOLD'
-  | 'BOOKING_REFUND'
-  | 'BOOKING_PAYMENT'
-  | 'BOOKING_EARNING'
-  | 'DISPUTE_REFUND'
-  | 'DISPUTE_EARNING'
-  | 'ADMIN_ADJUSTMENT';
+  | 'WELCOME_BONUS' | 'FIRST_SERVICE_BONUS' | 'VERIFIED_BADGE_BONUS' | 'PURCHASE'
+  | 'BOOKING_HOLD' | 'BOOKING_REFUND' | 'BOOKING_PAYMENT' | 'BOOKING_EARNING'
+  | 'DISPUTE_REFUND' | 'DISPUTE_EARNING' | 'ADMIN_ADJUSTMENT';
 
 @Entity('wallet_transactions')
 @Check(
   'chk_wallet_transactions_type',
-  `"type" IN ('WELCOME_BONUS','BOOKING_HOLD','BOOKING_REFUND','BOOKING_PAYMENT','BOOKING_EARNING','DISPUTE_REFUND','DISPUTE_EARNING','ADMIN_ADJUSTMENT')`,
+  `"type" IN ('WELCOME_BONUS','FIRST_SERVICE_BONUS','VERIFIED_BADGE_BONUS','PURCHASE','BOOKING_HOLD','BOOKING_REFUND','BOOKING_PAYMENT','BOOKING_EARNING','DISPUTE_REFUND','DISPUTE_EARNING','ADMIN_ADJUSTMENT')`,
 )
+// Each gift is granted once per account (WAL-R5).
+@Index('uq_wallet_gift_once', ['userId', 'type'], {
+  unique: true,
+  where: `"type" IN ('WELCOME_BONUS','FIRST_SERVICE_BONUS','VERIFIED_BADGE_BONUS')`,
+})
 // Points never move twice for the same booking, type and user (WAL-R5).
 @Index('uq_wallet_booking_type_user', ['bookingId', 'type', 'userId'], {
   unique: true,

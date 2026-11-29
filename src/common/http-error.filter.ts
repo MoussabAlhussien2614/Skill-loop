@@ -18,6 +18,7 @@ interface ErrorBody {
 interface ErrorResult {
   status: number;
   body: ErrorBody;
+  retryAfter?: number;
 }
 
 interface PgMapping {
@@ -62,6 +63,7 @@ interface RawBody {
   message?: string | string[];
   details?: ErrorDetail[];
   errorCode?: string;
+  retryAfter?: number;
 }
 
 @Catch()
@@ -69,8 +71,10 @@ export class HttpErrorFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpErrorFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const { status, body } = this.translate(exception);
-    host.switchToHttp().getResponse<Response>().status(status).json(body);
+    const { status, body, retryAfter } = this.translate(exception);
+    const res = host.switchToHttp().getResponse<Response>();
+    if (retryAfter !== undefined) res.setHeader('Retry-After', String(retryAfter));
+    res.status(status).json(body);
   }
 
   private translate(exception: unknown): ErrorResult {
@@ -99,12 +103,8 @@ export class HttpErrorFilter implements ExceptionFilter {
 
     // 1. our own AppException: code, message and details are already right
     if (body.code) {
-      return this.result(
-        status,
-        body.code,
-        this.text(body.message) ?? exception.message,
-        body.details,
-      );
+      const result = this.result(status, body.code, this.text(body.message) ?? exception.message, body.details);
+      return { ...result, retryAfter: body.retryAfter };
     }
 
     // 2. a validation pipe failure: message is a list like "phone: Invalid ..."

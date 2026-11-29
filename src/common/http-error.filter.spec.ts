@@ -7,13 +7,16 @@ import { AppException } from './app.exception.js';
 import { HttpErrorFilter } from './http-error.filter.js';
 
 function run(exception: unknown) {
+  const setHeader = vi.fn();
   const json = vi.fn();
   const status = vi.fn().mockReturnValue({ json });
-  const host = { switchToHttp: () => ({ getResponse: () => ({ status }) }) };
+  const res = { status, setHeader };
+  const host = { switchToHttp: () => ({ getResponse: () => res }) };
   new HttpErrorFilter().catch(exception, host as never);
   return {
     status: status.mock.calls[0][0] as number,
     body: json.mock.calls[0][0] as unknown,
+    setHeader,
   };
 }
 
@@ -61,5 +64,14 @@ describe('HttpErrorFilter', () => {
       status: 500,
       body: { error: { code: 'INTERNAL_ERROR', message: 'Unexpected error' } },
     });
+  });
+
+  it('sends Retry-After for rate limits', () => {
+    const setHeader = vi.fn();
+    const json = vi.fn();
+    const res = { status: vi.fn().mockReturnValue({ json }), setHeader };
+    const host = { switchToHttp: () => ({ getResponse: () => res }) };
+    new HttpErrorFilter().catch(new AppException(429, 'RATE_LIMITED', 'Slow down', undefined, 42), host as never);
+    expect(setHeader).toHaveBeenCalledWith('Retry-After', '42');
   });
 });

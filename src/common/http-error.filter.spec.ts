@@ -1,4 +1,8 @@
-import { BadRequestException, HttpStatus, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpStatus,
+  NotFoundException,
+} from '@nestjs/common';
 import { AppException } from './app.exception.js';
 import { HttpErrorFilter } from './http-error.filter.js';
 
@@ -7,19 +11,31 @@ function run(exception: unknown) {
   const status = vi.fn().mockReturnValue({ json });
   const host = { switchToHttp: () => ({ getResponse: () => ({ status }) }) };
   new HttpErrorFilter().catch(exception, host as never);
-  return { status: status.mock.calls[0][0] as number, body: json.mock.calls[0][0] as unknown };
+  return {
+    status: status.mock.calls[0][0] as number,
+    body: json.mock.calls[0][0] as unknown,
+  };
 }
 
 describe('HttpErrorFilter', () => {
   it('keeps the code of an AppException', () => {
-    expect(run(new AppException(409, 'EMAIL_TAKEN', 'This email is already used'))).toEqual({
+    expect(
+      run(new AppException(409, 'EMAIL_TAKEN', 'This email is already used')),
+    ).toEqual({
       status: 409,
-      body: { error: { code: 'EMAIL_TAKEN', message: 'This email is already used' } },
+      body: {
+        error: { code: 'EMAIL_TAKEN', message: 'This email is already used' },
+      },
     });
   });
 
   it('turns validation messages into VALIDATION_ERROR details', () => {
-    const res = run(new BadRequestException(['phone: Phone number is invalid', 'Unexpected thing']));
+    const res = run(
+      new BadRequestException([
+        'phone: Phone number is invalid',
+        'Unexpected thing',
+      ]),
+    );
     expect(res.status).toBe(HttpStatus.BAD_REQUEST);
     expect(res.body).toEqual({
       error: {
@@ -34,7 +50,9 @@ describe('HttpErrorFilter', () => {
   });
 
   it('maps built-in exceptions by status', () => {
-    expect(run(new NotFoundException()).body).toMatchObject({ error: { code: 'NOT_FOUND' } });
+    expect(run(new NotFoundException()).body).toMatchObject({
+      error: { code: 'NOT_FOUND' },
+    });
   });
 
   it('hides unknown errors behind a 500', () => {

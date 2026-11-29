@@ -6,7 +6,9 @@ export class ConsoleMailTransport extends MailTransport {
   private readonly logger = new Logger('MAIL');
 
   send(message: MailMessage): Promise<void> {
-    this.logger.log(`To: ${message.to}\nSubject: ${message.subject}\n${message.text}`);
+    this.logger.log(
+      `To: ${message.to}\nSubject: ${message.subject}\n${message.text}`,
+    );
     return Promise.resolve();
   }
 }

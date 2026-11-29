@@ -1,7 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.validation.js';
-import { type Language, type MailContent, resetPasswordContent, verifyEmailContent } from './mail-templates.js';
+import {
+  type Language,
+  type MailContent,
+  resetPasswordContent,
+  verifyEmailContent,
+} from './mail-templates.js';
 import { MailTransport } from './mail.transport.js';
 
 export interface MailRecipient {
@@ -28,12 +33,18 @@ export class MailService {
 
   sendVerifyEmail(user: MailRecipient, token: string): Promise<void> {
     const url = `${this.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
-    return this.deliver(user.email, verifyEmailContent(user.language, user.fullName, url));
+    return this.deliver(
+      user.email,
+      verifyEmailContent(user.language, user.fullName, url),
+    );
   }
 
   sendPasswordReset(user: MailRecipient, token: string): Promise<void> {
     const url = `${this.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
-    return this.deliver(user.email, resetPasswordContent(user.language, user.fullName, url));
+    return this.deliver(
+      user.email,
+      resetPasswordContent(user.language, user.fullName, url),
+    );
   }
 
   private async deliver(to: string, content: MailContent): Promise<void> {

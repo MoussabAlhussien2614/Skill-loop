@@ -20,8 +20,14 @@ export class AuthTokensService {
 
   /** Used by register, login and Google login. */
   async issue(userId: string, userAgent: string | null): Promise<AuthTokens> {
-    const { accessToken } = await this.accessTokens.issue(userId, { method: 'password' });
+    const { accessToken } = await this.accessTokens.issue(userId, {
+      method: 'password',
+    });
     const refreshToken = await this.refreshTokens.issue(userId, userAgent);
-    return { accessToken, refreshToken, accessTokenExpiresIn: ACCESS_TTL_SECONDS };
+    return {
+      accessToken,
+      refreshToken,
+      accessTokenExpiresIn: ACCESS_TTL_SECONDS,
+    };
   }
 }

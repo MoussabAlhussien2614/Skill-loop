@@ -18,7 +18,9 @@ export class SmtpMailTransport extends MailTransport {
       host: options.host,
       port: options.port,
       secure: options.port === 465,
-      auth: options.user ? { user: options.user, pass: options.password } : undefined,
+      auth: options.user
+        ? { user: options.user, pass: options.password }
+        : undefined,
     });
   }
 

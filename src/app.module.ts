@@ -6,12 +6,8 @@ import { AuthModule } from './auth/auth.module.js';
 import { MailModule } from './mail/mail.module.js';
 
 @Module({
-  imports: [
-    CoreModule,
-    AuthModule,
-    MailModule,
-  ],
+  imports: [CoreModule, AuthModule, MailModule],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule { }
+export class AppModule {}

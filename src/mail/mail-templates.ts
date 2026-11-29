@@ -7,7 +7,11 @@ export interface MailContent {
 }
 
 const HTML_ESCAPES: Record<string, string> = {
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
 };
 
 /** User-controlled text (like the name) must never reach the HTML unescaped. */
@@ -36,7 +40,8 @@ const COPY = {
       greeting: (name) => `Hi ${name}`,
       body: 'Press the button to activate your account. The link is valid for 24 hours.',
       button: 'Verify email',
-      ignore: "If you didn't create an account on Mahara bi Mahara, ignore this email.",
+      ignore:
+        "If you didn't create an account on Mahara bi Mahara, ignore this email.",
     },
   },
   reset: {
@@ -52,12 +57,18 @@ const COPY = {
       greeting: (name) => `Hi ${name}`,
       body: 'Press the button to choose a new password. The link is valid for 60 minutes.',
       button: 'Set a new password',
-      ignore: "If you didn't ask for this, ignore this email and your password stays the same.",
+      ignore:
+        "If you didn't ask for this, ignore this email and your password stays the same.",
     },
   },
 } satisfies Record<string, Record<Language, Copy>>;
 
-function render(lang: Language, copy: Copy, name: string, url: string): MailContent {
+function render(
+  lang: Language,
+  copy: Copy,
+  name: string,
+  url: string,
+): MailContent {
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const greeting = copy.greeting(name);
   return {
@@ -72,8 +83,14 @@ function render(lang: Language, copy: Copy, name: string, url: string): MailCont
   };
 }
 
-export const verifyEmailContent = (lang: Language, name: string, url: string): MailContent =>
-  render(lang, COPY.verify[lang], name, url);
+export const verifyEmailContent = (
+  lang: Language,
+  name: string,
+  url: string,
+): MailContent => render(lang, COPY.verify[lang], name, url);
 
-export const resetPasswordContent = (lang: Language, name: string, url: string): MailContent =>
-  render(lang, COPY.reset[lang], name, url);
+export const resetPasswordContent = (
+  lang: Language,
+  name: string,
+  url: string,
+): MailContent => render(lang, COPY.reset[lang], name, url);

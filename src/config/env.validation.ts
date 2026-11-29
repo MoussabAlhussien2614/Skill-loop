@@ -14,6 +14,12 @@ export const envSchema = z.object({
   JWT_SECRET: z.string().refine((v) => Buffer.byteLength(v) >= 32, {
     error: 'JWT_SECRET must be at least 32 bytes (generate one: openssl rand -base64 32)',
   }),
+  APP_URL: z.url().default('http://localhost:5173'), // frontend base URL, used in email links
+  MAIL_FROM: z.string().default('Mahara bi Mahara <no-reply@localhost>'),
+  MAIL_HOST: z.string().optional(), // empty = log emails to the console
+  MAIL_PORT: z.coerce.number().default(1025),
+  MAIL_USER: z.string().optional(),
+  MAIL_PASSWORD: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

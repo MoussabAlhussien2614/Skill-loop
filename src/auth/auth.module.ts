@@ -9,6 +9,13 @@ import { EmailToken } from './email-token.entity.js';
 import { JwtAuth } from './jwt-auth.provider.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { RefreshTokenService } from './refresh-token.service.js';
+import { UsersModule } from '../users/users.module.js';
+import { WalletModule } from '../wallet/wallet.module.js';
+import { MailModule } from '../mail/mail.module.js';
+import { AuthController } from './auth.controller.js';
+import { AuthService } from './auth.service.js';
+import { PasswordService } from './password.service.js';
+import { EmailTokenService } from './email-token.service.js';
 
 @Module({
   imports: [
@@ -23,8 +30,15 @@ import { RefreshTokenService } from './refresh-token.service.js';
       }),
     }),
     TypeOrmModule.forFeature([User, RefreshToken, EmailToken]),
+    UsersModule,
+    WalletModule,
+    MailModule,
   ],
-  providers: [JwtAuth, RefreshTokenService, AuthTokensService],
+  controllers: [AuthController],
+  providers: [
+    JwtAuth, RefreshTokenService, AuthTokensService,
+    AuthService, PasswordService, EmailTokenService,
+  ],
   exports: [AuthTokensService, RefreshTokenService],
 })
 export class AuthModule {}

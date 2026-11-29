@@ -3,13 +3,13 @@ import { RefreshToken } from '../auth/refresh-token.entity.js';
 import { Category } from '../categories/category.entity.js';
 import { User } from '../users/user.entity.js';
 import { WalletTransaction } from '../wallet/wallet-transaction.entity.js';
-import { WelcomeGrant } from '../wallet/welcome-grant.entity.js';
+import { GiftGrant } from '../wallet/gift-grant.entity.js';
 
 export const entities: Array<new () => object> = [
   User,
   RefreshToken,
   EmailToken,
-  WelcomeGrant,
+  GiftGrant,
   WalletTransaction,
   Category,
 ];

@@ -1,4 +1,7 @@
-import { type INestApplication, StandardSchemaValidationPipe } from '@nestjs/common';
+import {
+  type INestApplication,
+  StandardSchemaValidationPipe,
+} from '@nestjs/common';
 import { HttpErrorFilter } from './common/http-error.filter.js';
 
 /** Global HTTP setup shared by main.ts and the e2e tests. */

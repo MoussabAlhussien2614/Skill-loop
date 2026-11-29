@@ -15,7 +15,10 @@ import { RefreshTokenService } from './refresh-token.service.js';
     AuthenticationModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
-        accessToken: { key: config.get('JWT_SECRET', { infer: true }), ttl: '15m' },
+        accessToken: {
+          key: config.get('JWT_SECRET', { infer: true }),
+          ttl: '15m',
+        },
         refreshToken: false, // we store hashed refresh tokens ourselves (ERD)
       }),
     }),

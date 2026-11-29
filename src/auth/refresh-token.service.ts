@@ -7,12 +7,14 @@ import { generateToken, hashToken } from './token.util.js';
 
 const REFRESH_TTL_DAYS = 30;
 
-const invalidToken = () => new AppException(401, 'INVALID_TOKEN', 'Invalid or expired token');
+const invalidToken = () =>
+  new AppException(401, 'INVALID_TOKEN', 'Invalid or expired token');
 
 @Injectable()
 export class RefreshTokenService {
   constructor(
-    @InjectRepository(RefreshToken) private readonly tokens: Repository<RefreshToken>,
+    @InjectRepository(RefreshToken)
+    private readonly tokens: Repository<RefreshToken>,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -33,13 +35,20 @@ export class RefreshTokenService {
    * A spent token used again is theft: its whole chain is revoked.
    * The caller must check the user's status (ACCOUNT_SUSPENDED) after this.
    */
-  async rotate(raw: string, userAgent: string | null): Promise<{ userId: string; refreshToken: string }> {
+  async rotate(
+    raw: string,
+    userAgent: string | null,
+  ): Promise<{ userId: string; refreshToken: string }> {
     const current = await this.tokens.findOneBy({ tokenHash: hashToken(raw) });
     if (!current || current.expiresAt <= new Date()) throw invalidToken();
 
     const next = generateToken('rt_');
     const reused = await this.dataSource.transaction(async (manager) => {
-      const spent = await manager.update(RefreshToken, { id: current.id, revokedAt: IsNull() }, { revokedAt: new Date() });
+      const spent = await manager.update(
+        RefreshToken,
+        { id: current.id, revokedAt: IsNull() },
+        { revokedAt: new Date() },
+      );
       if (!spent.affected) return true; // already spent: someone is replaying it
 
       const inserted = await manager.insert(RefreshToken, {
@@ -48,7 +57,11 @@ export class RefreshTokenService {
         userAgent,
         expiresAt: this.expiry(),
       });
-      await manager.update(RefreshToken, { id: current.id }, { replacedById: inserted.identifiers[0].id as string });
+      await manager.update(
+        RefreshToken,
+        { id: current.id },
+        { replacedById: inserted.identifiers[0].id as string },
+      );
       return false;
     });
 
@@ -61,12 +74,18 @@ export class RefreshTokenService {
 
   /** Logout (AUTH-10). Unknown or already revoked tokens are ignored: same answer either way. */
   async revoke(raw: string): Promise<void> {
-    await this.tokens.update({ tokenHash: hashToken(raw), revokedAt: IsNull() }, { revokedAt: new Date() });
+    await this.tokens.update(
+      { tokenHash: hashToken(raw), revokedAt: IsNull() },
+      { revokedAt: new Date() },
+    );
   }
 
   /** Password reset or change (AUTH-12): every device must sign in again. */
   async revokeAllForUser(userId: string): Promise<void> {
-    await this.tokens.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+    await this.tokens.update(
+      { userId, revokedAt: IsNull() },
+      { revokedAt: new Date() },
+    );
   }
 
   /** Follows replaced_by_id forward and revokes every token still alive in the chain. */
@@ -75,7 +94,10 @@ export class RefreshTokenService {
     while (id) {
       const token = await this.tokens.findOneBy({ id });
       if (!token) return;
-      await this.tokens.update({ id, revokedAt: IsNull() }, { revokedAt: new Date() });
+      await this.tokens.update(
+        { id, revokedAt: IsNull() },
+        { revokedAt: new Date() },
+      );
       id = token.replacedById;
     }
   }

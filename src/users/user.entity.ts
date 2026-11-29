@@ -83,8 +83,29 @@ export class User {
   @Column({ name: 'email_verified_at', type: 'timestamptz', nullable: true })
   emailVerifiedAt!: Date | null;
 
+  /** Set once the welcome points were given: once per account (SRS 3.5). */
   @Column({ name: 'welcome_granted_at', type: 'timestamptz', nullable: true })
   welcomeGrantedAt!: Date | null;
+
+  /** Set once the first-service bonus was given: once per account (SRS 3.8). */
+  @Column({
+    name: 'first_service_bonus_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  firstServiceBonusAt!: Date | null;
+
+  /** The verified badge (SRS 5.8). Null = no badge. */
+  @Column({ name: 'verified_badge_at', type: 'timestamptz', nullable: true })
+  verifiedBadgeAt!: Date | null;
+
+  /** Set once the verified badge bonus was given: never again, even after removal (SRS 3.8). */
+  @Column({
+    name: 'badge_bonus_granted_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  badgeBonusGrantedAt!: Date | null;
 
   @Column({ name: 'points_available', type: 'int', default: 0 })
   pointsAvailable!: number;

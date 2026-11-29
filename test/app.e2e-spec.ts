@@ -23,6 +23,15 @@ describe('AppController (e2e)', () => {
       .expect('Hello World!');
   });
 
+  it('has no fake checkout routes unless PAYMENT_FAKE_GATEWAY=true', async () => {
+    expect(process.env.PAYMENT_FAKE_GATEWAY).not.toBe('true');
+    const res = await request(app.getHttpServer())
+      .get('/dev/fake-checkout/fake_00000000-0000-4000-8000-000000000000')
+      .expect(404);
+    // Nest's own "no such route", not our "Payment not found" from the controller
+    expect(res.body.message).toMatch(/^Cannot GET/);
+  });
+
   afterEach(async () => {
     await app.close();
   });

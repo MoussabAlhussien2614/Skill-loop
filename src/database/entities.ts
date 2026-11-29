@@ -4,6 +4,7 @@ import { Category } from '../categories/category.entity.js';
 import { User } from '../users/user.entity.js';
 import { WalletTransaction } from '../wallet/wallet-transaction.entity.js';
 import { GiftGrant } from '../wallet/gift-grant.entity.js';
+import { Setting } from '../settings/setting.entity.js';
 
 export const entities: Array<new () => object> = [
   User,
@@ -12,4 +13,5 @@ export const entities: Array<new () => object> = [
   GiftGrant,
   WalletTransaction,
   Category,
+  Setting,
 ];

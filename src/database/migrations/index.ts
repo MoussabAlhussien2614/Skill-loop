@@ -2,6 +2,8 @@ import type { MigrationInterface } from 'typeorm';
 import { CreateAuthTables1795865297371 } from './1795865297371-CreateAuthTables.js';
 import { CreateCategories1795870517083 } from './1795870517083-CreateCategories.js';
 import { SeedCategories1795870600000 } from './1795870600000-SeedCategories.js';
+import { SyncSpecV131795979335650 } from './1795979335650-SyncSpecV13.js';
+import { AddSettings1795983666606 } from './1795983666606-AddSettings.js';
 
 /**
  * Every migration, oldest first. After `npm run migration:generate`, import
@@ -11,4 +13,6 @@ export const migrations: Array<new () => MigrationInterface> = [
   CreateAuthTables1795865297371,
   CreateCategories1795870517083,
   SeedCategories1795870600000,
+  SyncSpecV131795979335650,
+  AddSettings1795983666606,
 ];

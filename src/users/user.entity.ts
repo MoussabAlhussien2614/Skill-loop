@@ -86,6 +86,15 @@ export class User {
   @Column({ name: 'welcome_granted_at', type: 'timestamptz', nullable: true })
   welcomeGrantedAt!: Date | null;
 
+  @Column({ name: 'first_service_bonus_at', type: 'timestamptz', nullable: true })
+  firstServiceBonusAt!: Date | null;
+
+  @Column({ name: 'verified_badge_at', type: 'timestamptz', nullable: true })
+  verifiedBadgeAt!: Date | null;
+
+  @Column({ name: 'badge_bonus_granted_at', type: 'timestamptz', nullable: true })
+  badgeBonusGrantedAt!: Date | null;
+
   @Column({ name: 'points_available', type: 'int', default: 0 })
   pointsAvailable!: number;
 

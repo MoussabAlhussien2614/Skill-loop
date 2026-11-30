@@ -8,6 +8,7 @@ import { CategoriesModule } from './categories/categories.module.js';
 import { CoreModule } from './core/core.module.js';
 import { DisputesModule } from './disputes/disputes.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
+import { MatchingModule } from './matching/matching.module.js';
 import { MailModule } from './mail/mail.module.js';
 import {
   FakeCheckoutModule,
@@ -32,6 +33,7 @@ import { WalletModule } from './wallet/wallet.module.js';
     BookingsModule,
     DisputesModule,
     ReviewsModule,
+    MatchingModule,
     WalletModule,
     VerificationModule,
     PaymentsModule,

@@ -100,7 +100,7 @@ export const resetPasswordContent = (
 // Their text includes values (points, an admin's reason), so every line is
 // escaped for the HTML part.
 
-interface Notice {
+export interface Notice {
   subject: string;
   greeting: string;
   lines: string[];
@@ -108,7 +108,7 @@ interface Notice {
   url: string;
 }
 
-function renderNotice(lang: Language, notice: Notice): MailContent {
+export function renderNotice(lang: Language, notice: Notice): MailContent {
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const paragraphs = notice.lines
     .map((line) => `  <p>${escapeHtml(line)}</p>`)
@@ -124,7 +124,7 @@ ${paragraphs}
   };
 }
 
-const greet = (lang: Language, name: string) =>
+export const greet = (lang: Language, name: string) =>
   lang === 'ar' ? `أهلاً ${name}` : `Hi ${name}`;
 
 /** "2026-12-06" (UTC): the same day for every reader. */

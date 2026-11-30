@@ -10,6 +10,7 @@ import {
   Unique,
 } from 'typeorm';
 import type { Relation } from 'typeorm';
+import { Booking } from '../bookings/booking.entity.js';
 import { Payment } from '../payments/payment.entity.js';
 import { User } from '../users/user.entity.js';
 
@@ -80,9 +81,16 @@ export class WalletTransaction {
   @Column({ name: 'held_after', type: 'int' })
   heldAfter!: number;
 
-  /** Plain uuid for now: the bookings table (and its foreign key) comes in the Bookings feature. */
+  /** The booking, for the BOOKING_* types (SRS 12.3). */
   @Column({ name: 'booking_id', type: 'uuid', nullable: true })
   bookingId!: string | null;
+
+  @ManyToOne(() => Booking)
+  @JoinColumn({
+    name: 'booking_id',
+    foreignKeyConstraintName: 'fk_wallet_transactions_booking',
+  })
+  booking?: Relation<Booking>;
 
   /** The purchase, for PURCHASE (SRS 12.3). */
   @Column({ name: 'payment_id', type: 'uuid', nullable: true })

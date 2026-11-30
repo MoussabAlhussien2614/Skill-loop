@@ -1,0 +1,494 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { DataSource, In, QueryFailedError, type EntityManager } from 'typeorm';
+import { z } from 'zod';
+import { AppException } from '../common/app.exception.js';
+import { pageOf, skipTake, type Page } from '../common/pagination.js';
+import { ServicesService } from '../services/services.service.js';
+import { SettingsService } from '../settings/settings.service.js';
+import { User } from '../users/user.entity.js';
+import { assertVerifiedMember } from '../users/verified-member.js';
+import { BookingEvent } from './booking-event.entity.js';
+import { Booking } from './booking.entity.js';
+import {
+  BookingNotifier,
+  type BookingNotice,
+} from './booking-notifier.service.js';
+import {
+  canAnswer,
+  canCancel,
+  canConfirm,
+  canDeliver,
+  canRequestChangesInState,
+  canSetSchedule,
+  changeRequestsLeft,
+  type RuleSettings,
+} from './booking-rules.js';
+import { BookingTransitions } from './booking-transitions.service.js';
+import {
+  BOOKING_SETTINGS,
+  OPEN_BOOKING_STATUSES,
+  type BookingRole,
+} from './bookings.constants.js';
+import {
+  roleOf,
+  toBookingDetails,
+  toBookingListItem,
+  type BookingDetailsResponse,
+  type BookingListItemResponse,
+  type BookingWithSides,
+} from './bookings.responses.js';
+import type {
+  CancelBookingInput,
+  CreateBookingInput,
+  DeclineBookingInput,
+  DeliverBookingInput,
+  ListBookingsQuery,
+  RequestChangesInput,
+  ScheduleBookingInput,
+} from './bookings.schemas.js';
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** What an action hands back from its transaction: the email to send after commit, if any. */
+type ActionResult = BookingNotice | null;
+
+interface ActionContext {
+  manager: EntityManager;
+  booking: Booking;
+  role: BookingRole;
+  userId: string;
+  now: Date;
+  rules: RuleSettings;
+}
+
+/**
+ * Bookings (SRS 9): create, my bookings, details and the member actions.
+ * Every action locks the booking row, re-checks the side and the status, and
+ * saves the status, the points and the history in one transaction; its email
+ * goes after commit. The scheduled jobs are BookingsJobsService.
+ */
+@Injectable()
+export class BookingsService {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly services: ServicesService,
+    private readonly settings: SettingsService,
+    private readonly transitions: BookingTransitions,
+    private readonly notifier: BookingNotifier,
+  ) {}
+
+  /** POST /bookings (9.3 #1, BOOKING-FLOW §8.1 order). */
+  async create(
+    userId: string,
+    input: CreateBookingInput,
+  ): Promise<BookingDetailsResponse> {
+    const service = await this.services.findForBooking(input.serviceId);
+    if (!service) throw notFound();
+    if (service.providerId === userId) {
+      throw new AppException(
+        422,
+        'CANNOT_BOOK_OWN_SERVICE',
+        'You cannot book your own service',
+      );
+    }
+    if (service.status !== 'ACTIVE' || service.provider.status !== 'ACTIVE') {
+      throw new AppException(
+        422,
+        'SERVICE_NOT_AVAILABLE',
+        'This service is not available now',
+      );
+    }
+    const expiryHours = await this.settings.getNumber(
+      BOOKING_SETTINGS.pendingExpiryHours,
+    );
+
+    const bookingId = await this.dataSource.transaction(async (manager) => {
+      // Locking the receiver makes their concurrent bookings run one at a time.
+      const receiver = await manager.getRepository(User).findOne({
+        where: { id: userId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!receiver) {
+        throw new AppException(401, 'UNAUTHENTICATED', 'Login required');
+      }
+      assertVerifiedMember(receiver);
+
+      const open = await manager.getRepository(Booking).exists({
+        where: {
+          serviceId: service.id,
+          receiverId: userId,
+          status: In([...OPEN_BOOKING_STATUSES]),
+        },
+      });
+      if (open) throw duplicateOpenBooking();
+
+      const booking = manager.getRepository(Booking).create({
+        serviceId: service.id,
+        receiverId: userId,
+        providerId: service.providerId,
+        categoryId: service.categoryId,
+        serviceTitle: service.title,
+        serviceType: service.type,
+        durationMinutes: service.durationMinutes,
+        deliveryDays: service.deliveryDays,
+        pricePoints: service.pricePoints,
+        note: input.note,
+        status: 'PENDING',
+        expiresAt: new Date(Date.now() + expiryHours * HOUR_MS),
+      });
+      try {
+        await manager.getRepository(Booking).insert(booking);
+      } catch (error) {
+        // The partial unique index (BOOK-16) is the last line against a race.
+        if (isUniqueViolation(error, 'uq_bookings_open_per_service')) {
+          throw duplicateOpenBooking();
+        }
+        throw error;
+      }
+      await this.transitions.hold(manager, booking);
+      await manager.insert(BookingEvent, {
+        bookingId: booking.id,
+        action: 'CREATED',
+        fromStatus: null,
+        toStatus: 'PENDING',
+        actorId: userId,
+        actorRole: 'RECEIVER',
+      });
+      return booking.id;
+    });
+
+    void this.notifier.send(bookingId, 'REQUESTED');
+    return this.details(bookingId, userId);
+  }
+
+  /** GET /bookings (BOOK-17): newest first. */
+  async list(
+    userId: string,
+    query: ListBookingsQuery,
+  ): Promise<Page<BookingListItemResponse>> {
+    const status = query.status ? { status: query.status } : {};
+    const where = [];
+    if (query.role !== 'provider')
+      where.push({ receiverId: userId, ...status });
+    if (query.role !== 'receiver')
+      where.push({ providerId: userId, ...status });
+
+    const [rows, total] = await this.dataSource
+      .getRepository(Booking)
+      .findAndCount({
+        where,
+        relations: { receiver: true, provider: true },
+        order: { createdAt: 'DESC', id: 'DESC' },
+        ...skipTake(query),
+      });
+    return pageOf(
+      (rows as BookingWithSides[]).map((b) =>
+        toBookingListItem(b, roleOf(b, userId)!),
+      ),
+      total,
+      query,
+    );
+  }
+
+  /** GET /bookings/{id}: either side only (403 otherwise). */
+  async get(
+    userId: string,
+    bookingId: string,
+  ): Promise<BookingDetailsResponse> {
+    return this.details(bookingId, userId);
+  }
+
+  /** #2 */
+  accept(userId: string, bookingId: string): Promise<BookingDetailsResponse> {
+    return this.act(userId, bookingId, async (ctx) => {
+      if (!canAnswer(ctx.booking, ctx.role)) throw invalidTransition();
+      const dueAt =
+        ctx.booking.serviceType === 'DELIVERABLE'
+          ? new Date(ctx.now.getTime() + ctx.booking.deliveryDays! * DAY_MS)
+          : null;
+      await this.transitions.move(
+        ctx.manager,
+        ctx.booking,
+        'ACCEPTED',
+        { acceptedAt: ctx.now, dueAt },
+        { action: 'ACCEPTED', actorId: ctx.userId, actorRole: 'PROVIDER' },
+      );
+      return 'ACCEPTED';
+    });
+  }
+
+  /** #3 */
+  decline(
+    userId: string,
+    bookingId: string,
+    input: DeclineBookingInput,
+  ): Promise<BookingDetailsResponse> {
+    return this.act(userId, bookingId, async (ctx) => {
+      if (!canAnswer(ctx.booking, ctx.role)) throw invalidTransition();
+      const reason = input.reason || null;
+      await this.transitions.move(
+        ctx.manager,
+        ctx.booking,
+        'DECLINED',
+        { declineReason: reason },
+        {
+          action: 'DECLINED',
+          actorId: ctx.userId,
+          actorRole: 'PROVIDER',
+          note: reason,
+        },
+      );
+      await this.transitions.refund(ctx.manager, ctx.booking);
+      return 'DECLINED';
+    });
+  }
+
+  /** #4, #6, #7 and the 9.4 rules. */
+  cancel(
+    userId: string,
+    bookingId: string,
+    input: CancelBookingInput,
+  ): Promise<BookingDetailsResponse> {
+    return this.act(userId, bookingId, async (ctx) => {
+      if (!canCancel(ctx.booking, ctx.role, ctx.now, ctx.rules)) {
+        throw invalidTransition();
+      }
+      const reason = input.reason || null;
+      await this.transitions.move(
+        ctx.manager,
+        ctx.booking,
+        'CANCELLED',
+        { cancelledBy: ctx.role, cancelReason: reason, cancelledAt: ctx.now },
+        {
+          action: 'CANCELLED',
+          actorId: ctx.userId,
+          actorRole: ctx.role,
+          note: reason,
+        },
+      );
+      await this.transitions.refund(ctx.manager, ctx.booking);
+      return 'CANCELLED';
+    });
+  }
+
+  /** BOOK-07. A new date also re-arms the 24h reminder. */
+  schedule(
+    userId: string,
+    bookingId: string,
+    input: ScheduleBookingInput,
+  ): Promise<BookingDetailsResponse> {
+    return this.act(userId, bookingId, async (ctx) => {
+      if (!canSetSchedule(ctx.booking, ctx.role)) throw invalidTransition();
+      await this.transitions.move(
+        ctx.manager,
+        ctx.booking,
+        'ACCEPTED',
+        { scheduledAt: input.scheduledAt, reminderSentAt: null },
+        {
+          action: 'SCHEDULE_SET',
+          actorId: ctx.userId,
+          actorRole: 'PROVIDER',
+          note: input.scheduledAt.toISOString(),
+        },
+      );
+      return null;
+    });
+  }
+
+  /** #8. Note and links are optional for both types (v1.3). */
+  deliver(
+    userId: string,
+    bookingId: string,
+    input: DeliverBookingInput,
+  ): Promise<BookingDetailsResponse> {
+    return this.act(userId, bookingId, async (ctx) => {
+      if (!canDeliver(ctx.booking, ctx.role, ctx.now))
+        throw invalidTransition();
+      const hours = await this.settings.getNumber(
+        BOOKING_SETTINGS.autoCompleteHours,
+        ctx.manager,
+      );
+      const note = input.note || null;
+      await this.transitions.move(
+        ctx.manager,
+        ctx.booking,
+        'DELIVERED',
+        {
+          deliveredAt: ctx.now,
+          autoCompleteAt: new Date(ctx.now.getTime() + hours * HOUR_MS),
+          deliveryNote: note,
+          deliveryLinks: input.links ?? [],
+        },
+        {
+          action: 'DELIVERED',
+          actorId: ctx.userId,
+          actorRole: 'PROVIDER',
+          note,
+        },
+      );
+      return 'DELIVERED';
+    });
+  }
+
+  /** #11: deliverables only, up to `booking.max_change_requests` times. */
+  requestChanges(
+    userId: string,
+    bookingId: string,
+    input: RequestChangesInput,
+  ): Promise<BookingDetailsResponse> {
+    return this.act(userId, bookingId, async (ctx) => {
+      if (!canRequestChangesInState(ctx.booking, ctx.role)) {
+        throw invalidTransition();
+      }
+      if (!changeRequestsLeft(ctx.booking, ctx.rules)) {
+        throw new AppException(
+          422,
+          'LIMIT_REACHED',
+          `You can request changes at most ${ctx.rules.maxChangeRequests} times`,
+        );
+      }
+      const days = await this.settings.getNumber(
+        BOOKING_SETTINGS.changeRedeliveryDays,
+        ctx.manager,
+      );
+      await this.transitions.move(
+        ctx.manager,
+        ctx.booking,
+        'ACCEPTED',
+        {
+          changeRequestsCount: ctx.booking.changeRequestsCount + 1,
+          lastChangeRequestNote: input.note,
+          autoCompleteAt: null, // the timer stops
+          dueAt: new Date(ctx.now.getTime() + days * DAY_MS),
+        },
+        {
+          action: 'CHANGES_REQUESTED',
+          actorId: ctx.userId,
+          actorRole: 'RECEIVER',
+          note: input.note,
+        },
+      );
+      return 'CHANGES_REQUESTED';
+    });
+  }
+
+  /** #9 */
+  confirm(userId: string, bookingId: string): Promise<BookingDetailsResponse> {
+    return this.act(userId, bookingId, async (ctx) => {
+      if (!canConfirm(ctx.booking, ctx.role)) throw invalidTransition();
+      await this.transitions.move(
+        ctx.manager,
+        ctx.booking,
+        'COMPLETED',
+        { completedAt: ctx.now },
+        { action: 'CONFIRMED', actorId: ctx.userId, actorRole: 'RECEIVER' },
+      );
+      await this.transitions.complete(ctx.manager, ctx.booking);
+      return 'COMPLETED';
+    });
+  }
+
+  /** The settings `allowedActions` and the action checks read (SRS 18). */
+  async ruleSettings(manager?: EntityManager): Promise<RuleSettings> {
+    const [receiverFreeCancelHours, maxChangeRequests] = await Promise.all([
+      this.settings.getNumber(
+        BOOKING_SETTINGS.receiverFreeCancelHours,
+        manager,
+      ),
+      this.settings.getNumber(BOOKING_SETTINGS.maxChangeRequests, manager),
+    ]);
+    return { receiverFreeCancelHours, maxChangeRequests };
+  }
+
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Runs one member action: locks the booking, checks the caller is a side
+   * (403) and hands over to `fn`, which checks the status (409) and writes.
+   * The email goes after commit; the response is the fresh BookingDetails.
+   */
+  private async act(
+    userId: string,
+    bookingId: string,
+    fn: (ctx: ActionContext) => Promise<ActionResult>,
+  ): Promise<BookingDetailsResponse> {
+    assertUuid(bookingId);
+    const notice = await this.dataSource.transaction(async (manager) => {
+      const booking = await manager.getRepository(Booking).findOne({
+        where: { id: bookingId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!booking) throw notFound();
+      const role = roleOf(booking, userId);
+      if (!role) throw forbidden();
+      const rules = await this.ruleSettings(manager);
+      return fn({ manager, booking, role, userId, now: new Date(), rules });
+    });
+    if (notice) void this.notifier.send(bookingId, notice);
+    return this.details(bookingId, userId);
+  }
+
+  private async details(
+    bookingId: string,
+    userId: string,
+  ): Promise<BookingDetailsResponse> {
+    assertUuid(bookingId);
+    const booking = (await this.dataSource.getRepository(Booking).findOne({
+      where: { id: bookingId },
+      relations: { receiver: true, provider: true },
+    })) as BookingWithSides | null;
+    if (!booking) throw notFound();
+    const role = roleOf(booking, userId);
+    if (!role) throw forbidden();
+
+    const [events, rules] = await Promise.all([
+      this.dataSource.getRepository(BookingEvent).find({
+        where: { bookingId },
+        relations: { actor: true },
+        order: { createdAt: 'ASC', id: 'ASC' },
+      }),
+      this.ruleSettings(),
+    ]);
+    return toBookingDetails(booking, role, events, new Date(), rules);
+  }
+}
+
+/** A malformed id is simply not found (no 500 from PostgreSQL's uuid parser). */
+function assertUuid(id: string): void {
+  if (!z.uuid().safeParse(id).success) throw notFound();
+}
+
+function isUniqueViolation(error: unknown, constraint: string): boolean {
+  if (!(error instanceof QueryFailedError)) return false;
+  const driver = error.driverError as { code?: string; constraint?: string };
+  return driver.code === '23505' && driver.constraint === constraint;
+}
+
+function notFound(): AppException {
+  return new AppException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Not found');
+}
+
+function forbidden(): AppException {
+  return new AppException(
+    HttpStatus.FORBIDDEN,
+    'FORBIDDEN',
+    'You are not allowed to do this',
+  );
+}
+
+function invalidTransition(): AppException {
+  return new AppException(
+    HttpStatus.CONFLICT,
+    'INVALID_STATE_TRANSITION',
+    'This action is not allowed in the current booking status',
+  );
+}
+
+function duplicateOpenBooking(): AppException {
+  return new AppException(
+    HttpStatus.CONFLICT,
+    'DUPLICATE_OPEN_BOOKING',
+    'You already have an open booking for this service',
+  );
+}

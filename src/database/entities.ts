@@ -1,4 +1,6 @@
 import { EmailToken } from '../auth/email-token.entity.js';
+import { BookingEvent } from '../bookings/booking-event.entity.js';
+import { Booking } from '../bookings/booking.entity.js';
 import { RefreshToken } from '../auth/refresh-token.entity.js';
 import { CategorySuggestion } from '../categories/category-suggestion.entity.js';
 import { Category } from '../categories/category.entity.js';
@@ -24,4 +26,6 @@ export const entities: Array<new () => object> = [
   Payment,
   CategorySuggestion,
   Service,
+  Booking,
+  BookingEvent,
 ];

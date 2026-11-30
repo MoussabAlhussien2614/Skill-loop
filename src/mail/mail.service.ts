@@ -2,6 +2,17 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.validation.js';
 import {
+  bookingAcceptedContent,
+  bookingCancelledContent,
+  bookingChangesRequestedContent,
+  bookingCompletedContent,
+  bookingDeclinedContent,
+  bookingDeliveredContent,
+  bookingRequestedContent,
+  type BookingMailInfo,
+  sessionReminderContent,
+} from './booking-mail-templates.js';
+import {
   badgeApprovedContent,
   badgeRejectedContent,
   badgeRemovedContent,
@@ -20,6 +31,11 @@ export interface MailRecipient {
   email: string;
   fullName: string;
   language: Language;
+}
+
+/** A booking as the booking emails need it (SRS 13.2). */
+export interface BookingMail extends BookingMailInfo {
+  id: string;
 }
 
 /**
@@ -137,6 +153,167 @@ export class MailService {
       user.email,
       paymentFailedContent(user.language, user.fullName, reason, url),
     );
+  }
+
+  // --- Bookings (SRS 13.2). Every email links to the booking page (NOTIF-02).
+
+  sendBookingRequested(
+    provider: MailRecipient,
+    booking: BookingMail,
+    receiverName: string,
+    answerWithinHours: number,
+  ): Promise<void> {
+    return this.deliver(
+      provider.email,
+      bookingRequestedContent(
+        provider.language,
+        provider.fullName,
+        booking,
+        receiverName,
+        answerWithinHours,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  sendBookingAccepted(
+    receiver: MailRecipient,
+    booking: BookingMail,
+    providerName: string,
+    dueAt: Date | null,
+  ): Promise<void> {
+    return this.deliver(
+      receiver.email,
+      bookingAcceptedContent(
+        receiver.language,
+        receiver.fullName,
+        booking,
+        providerName,
+        dueAt,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  sendBookingDeclined(
+    receiver: MailRecipient,
+    booking: BookingMail,
+    providerName: string,
+    reason: string | null,
+  ): Promise<void> {
+    return this.deliver(
+      receiver.email,
+      bookingDeclinedContent(
+        receiver.language,
+        receiver.fullName,
+        booking,
+        providerName,
+        reason,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  /** `by` is the other side's name, or null for the automatic cancel. */
+  sendBookingCancelled(
+    to: MailRecipient,
+    booking: BookingMail,
+    by: string | null,
+    refunded: boolean,
+    reason: string | null,
+  ): Promise<void> {
+    return this.deliver(
+      to.email,
+      bookingCancelledContent(
+        to.language,
+        to.fullName,
+        booking,
+        by,
+        refunded,
+        reason,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  sendSessionReminder(
+    to: MailRecipient,
+    booking: BookingMail,
+    otherName: string,
+    scheduledAt: Date,
+  ): Promise<void> {
+    return this.deliver(
+      to.email,
+      sessionReminderContent(
+        to.language,
+        to.fullName,
+        booking,
+        otherName,
+        scheduledAt,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  sendBookingDelivered(
+    receiver: MailRecipient,
+    booking: BookingMail,
+    providerName: string,
+    autoCompleteAt: Date,
+  ): Promise<void> {
+    return this.deliver(
+      receiver.email,
+      bookingDeliveredContent(
+        receiver.language,
+        receiver.fullName,
+        booking,
+        providerName,
+        autoCompleteAt,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  sendBookingChangesRequested(
+    provider: MailRecipient,
+    booking: BookingMail,
+    receiverName: string,
+    note: string,
+    dueAt: Date,
+  ): Promise<void> {
+    return this.deliver(
+      provider.email,
+      bookingChangesRequestedContent(
+        provider.language,
+        provider.fullName,
+        booking,
+        receiverName,
+        note,
+        dueAt,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  sendBookingCompleted(
+    to: MailRecipient,
+    booking: BookingMail,
+    role: 'RECEIVER' | 'PROVIDER',
+  ): Promise<void> {
+    return this.deliver(
+      to.email,
+      bookingCompletedContent(
+        to.language,
+        to.fullName,
+        booking,
+        role,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  private bookingUrl(booking: BookingMail): string {
+    return `${this.appUrl}/bookings/${encodeURIComponent(booking.id)}`;
   }
 
   private async deliver(to: string, content: MailContent): Promise<void> {

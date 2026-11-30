@@ -8,12 +8,13 @@ import { User } from '../users/user.entity.js';
 import { toMe } from '../users/me.mapper.js';
 import { UsersService } from '../users/users.service.js';
 import { WelcomeService } from '../wallet/welcome.service.js';
-import type { LoginInput, RegisterInput } from './auth.schemas.js';
+import type { ChangePasswordInput, LoginInput, RegisterInput } from './auth.schemas.js';
 import { AuthTokens, AuthTokensService } from './auth-tokens.service.js';
 import { EmailTokenService } from './email-token.service.js';
 import { PasswordService } from './password.service.js';
 import { RefreshTokenService } from './refresh-token.service.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
+import { ForgotPasswordLimiter } from './forgot-password.limiter.js';
 
 @Injectable()
 export class AuthService {
@@ -28,6 +29,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly refreshTokens: RefreshTokenService,
     private readonly attempts: LoginAttemptsService,
+    private readonly recoveryLimiter: ForgotPasswordLimiter,
   ) { }
 
   /** AUTH-01, AUTH-02: create the account, send the verification email, log the member in. */
@@ -142,6 +144,44 @@ export class AuthService {
   /** AUTH-10 */
   async logout(userId: string, rawToken: string): Promise<void> {
     await this.refreshTokens.revoke(rawToken, userId);
+  }
+
+    /** AUTH-11, AUTH-14: always succeeds from the caller's point of view. */
+  async forgotPassword(email: string, ip: string): Promise<void> {
+    this.recoveryLimiter.hit(email, ip);
+
+    const user = await this.users.findOneBy({ email });
+    if (!user) return; // same answer as when it exists
+
+    const token = await this.dataSource.transaction((manager) =>
+      this.emailTokens.issue(manager, user.id, 'RESET_PASSWORD'),
+    );
+    void this.mail.sendPasswordReset(user, token);
+  }
+
+  /** AUTH-12: new password, and every session ends. One transaction. */
+  async resetPassword(token: string, password: string): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const userId = await this.emailTokens.consume(manager, token, 'RESET_PASSWORD');
+      const passwordHash = await this.passwords.hash(password); // only after the token proved valid
+      await manager.update(User, { id: userId }, { passwordHash });
+      await this.refreshTokens.revokeAllForUser(userId, manager);
+    });
+  }
+
+  /** AUTH-13: other devices stay logged in. */
+  async changePassword(user: User, input: ChangePasswordInput, ip: string): Promise<void> {
+    this.attempts.assertAllowed(user.email, ip);
+
+    const withHash = await this.usersService.findForMe(user.id);
+    const valid = await this.passwords.verify(input.currentPassword, withHash?.passwordHash ?? null);
+    if (!valid) {
+      this.attempts.recordFailure(user.email, ip);
+      throw new AppException(401, 'INVALID_CREDENTIALS', 'Current password is incorrect');
+    }
+    this.attempts.reset(user.email, ip);
+
+    await this.users.update({ id: user.id }, { passwordHash: await this.passwords.hash(input.newPassword) });
   }
 }
 

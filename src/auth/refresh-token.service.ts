@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
 import { AppException } from '../common/app.exception.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { generateToken, hashToken } from './token.util.js';
@@ -80,12 +80,10 @@ export class RefreshTokenService {
     );
   }
 
-  /** Password reset or change (AUTH-12): every device must sign in again. */
-  async revokeAllForUser(userId: string): Promise<void> {
-    await this.tokens.update(
-      { userId, revokedAt: IsNull() },
-      { revokedAt: new Date() },
-    );
+  /** Password reset (AUTH-12): every device must sign in again. */
+  async revokeAllForUser(userId: string, manager?: EntityManager): Promise<void> {
+    const repo = manager ? manager.getRepository(RefreshToken) : this.tokens;
+    await repo.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
   /** Follows replaced_by_id forward and revokes every token still alive in the chain. */

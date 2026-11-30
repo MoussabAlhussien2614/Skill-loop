@@ -13,48 +13,43 @@ import type { Relation } from 'typeorm';
 import { Payment } from '../payments/payment.entity.js';
 import { User } from '../users/user.entity.js';
 
-/** SRS 12.4. */
-export const WALLET_TRANSACTION_TYPES = [
-  'WELCOME_BONUS',
-  'FIRST_SERVICE_BONUS',
-  'VERIFIED_BADGE_BONUS',
-  'PURCHASE',
-  'BOOKING_HOLD',
-  'BOOKING_REFUND',
-  'BOOKING_PAYMENT',
-  'BOOKING_EARNING',
-  'DISPUTE_REFUND',
-  'DISPUTE_EARNING',
-  'ADMIN_ADJUSTMENT',
-] as const;
-export type WalletTransactionType = (typeof WALLET_TRANSACTION_TYPES)[number];
+export type WalletTransactionType =
+  | 'WELCOME_BONUS'
+  | 'FIRST_SERVICE_BONUS'
+  | 'VERIFIED_BADGE_BONUS'
+  | 'PURCHASE'
+  | 'BOOKING_HOLD'
+  | 'BOOKING_REFUND'
+  | 'BOOKING_PAYMENT'
+  | 'BOOKING_EARNING'
+  | 'DISPUTE_REFUND'
+  | 'DISPUTE_EARNING'
+  | 'ADMIN_ADJUSTMENT';
 
-/** The one-time gifts: each at most once per account (WAL-R5, SRS 3.8). */
+/** The one-time gifts (WAL-R5, SRS 3.8): the same list as the uq_wallet_gift_once index. */
 export const GIFT_TRANSACTION_TYPES = [
   'WELCOME_BONUS',
   'FIRST_SERVICE_BONUS',
   'VERIFIED_BADGE_BONUS',
 ] as const satisfies readonly WalletTransactionType[];
 
-const sqlList = (values: readonly string[]) =>
-  values.map((v) => `'${v}'`).join(',');
-
 @Entity('wallet_transactions')
 @Check(
   'chk_wallet_transactions_type',
-  `"type" IN (${sqlList(WALLET_TRANSACTION_TYPES)})`,
+  `"type" IN ('WELCOME_BONUS','FIRST_SERVICE_BONUS','VERIFIED_BADGE_BONUS','PURCHASE','BOOKING_HOLD','BOOKING_REFUND','BOOKING_PAYMENT','BOOKING_EARNING','DISPUTE_REFUND','DISPUTE_EARNING','ADMIN_ADJUSTMENT')`,
 )
+// Each gift is granted once per account (WAL-R5).
+@Index('uq_wallet_gift_once', ['userId', 'type'], {
+  unique: true,
+  where: `"type" IN ('WELCOME_BONUS','FIRST_SERVICE_BONUS','VERIFIED_BADGE_BONUS')`,
+})
 // Points never move twice for the same booking, type and user (WAL-R5).
 @Index('uq_wallet_booking_type_user', ['bookingId', 'type', 'userId'], {
   unique: true,
   where: '"booking_id" IS NOT NULL',
 })
-// Each gift at most once per account, even if the code has a bug (WAL-R5, ERD 9).
-@Index('uq_wallet_gift_once', ['userId', 'type'], {
-  unique: true,
-  where: `"type" IN (${sqlList(GIFT_TRANSACTION_TYPES)})`,
-})
 @Index('idx_wallet_user_created', ['userId', 'createdAt'])
+// One payment never adds points twice (PAY-R4).
 @Unique('uq_wallet_transactions_payment', ['paymentId'])
 export class WalletTransaction {
   @PrimaryGeneratedColumn('uuid')
@@ -89,7 +84,7 @@ export class WalletTransaction {
   @Column({ name: 'booking_id', type: 'uuid', nullable: true })
   bookingId!: string | null;
 
-  /** The purchase, for PURCHASE. Unique: one payment never adds points twice (PAY-R4). */
+  /** The purchase, for PURCHASE (SRS 12.3). */
   @Column({ name: 'payment_id', type: 'uuid', nullable: true })
   paymentId!: string | null;
 

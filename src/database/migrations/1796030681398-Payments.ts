@@ -13,8 +13,8 @@ const PACKAGES = [
 ] as const;
 
 /** SRS v1.3 buying points (12.7): point_packages (+ seed), payments, wallet_transactions.payment_id. */
-export class Payments1795976436563 implements MigrationInterface {
-  name = 'Payments1795976436563';
+export class Payments1796030681398 implements MigrationInterface {
+  name = 'Payments1796030681398';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
@@ -61,9 +61,18 @@ export class Payments1795976436563 implements MigrationInterface {
         [id, code, nameAr, nameEn, points, priceCents, sortOrder],
       );
     }
+    // SRS 18 payment settings (PAY-10, PAY-12)
+    await queryRunner.query(
+      `INSERT INTO "settings" ("key", "value", "description") VALUES
+       ('payments.pending_expiry_minutes', '60', 'Minutes before an unconfirmed payment expires (PAY-10)'),
+       ('payments.max_per_day', '5', 'Most PAID + PENDING purchases per member in any 24 hours (PAY-12)')`,
+    );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(
+      `DELETE FROM "settings" WHERE "key" IN ('payments.pending_expiry_minutes', 'payments.max_per_day')`,
+    );
     await queryRunner.query(
       `ALTER TABLE "wallet_transactions" DROP CONSTRAINT "fk_wallet_transactions_payment"`,
     );

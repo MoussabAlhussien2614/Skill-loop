@@ -6,7 +6,7 @@ import { DataSource } from 'typeorm';
 import { configureApp } from '../src/app.setup.js';
 import { AppException } from '../src/common/app.exception.js';
 import { envSchema } from '../src/config/env.validation.js';
-import { MailService } from '../src/mail/mail.service.js';
+import { MailTransport } from '../src/mail/mail.transport.js';
 import { FakeCheckoutModule } from '../src/payments/fake-checkout/fake-checkout.module.js';
 import {
   FAKE_SIGNATURE_HEADER,
@@ -24,6 +24,7 @@ import {
   resetDatabase,
   testDatabaseModule,
 } from './helpers/test-db.js';
+import { MemoryMailTransport } from './helpers/memory-mail.js';
 
 const SECRET = 'test-webhook-secret-1234';
 const FRONTEND = 'https://app.example.com';
@@ -35,14 +36,16 @@ describe('Buying points (real database, HTTP)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   let payments: PaymentsService;
-  const send = vi.fn().mockResolvedValue(undefined);
+  const mail = new MemoryMailTransport();
   const saved: Record<string, string | undefined> = {};
 
   beforeAll(async () => {
     for (const [key, value] of Object.entries({
       PAYMENT_FAKE_GATEWAY: 'true',
       PAYMENT_WEBHOOK_SECRET: SECRET,
-      FRONTEND_URL: FRONTEND,
+      APP_URL: FRONTEND,
+      JWT_SECRET:
+        process.env.JWT_SECRET ?? 'test-only-secret-that-is-at-least-32-bytes',
     })) {
       saved[key] = process.env[key];
       process.env[key] = value;
@@ -59,8 +62,8 @@ describe('Buying points (real database, HTTP)', () => {
         FakeCheckoutModule,
       ],
     })
-      .overrideProvider(MailService)
-      .useValue({ send })
+      .overrideProvider(MailTransport)
+      .useValue(mail)
       .compile();
     app = moduleRef.createNestApplication({ rawBody: true });
     configureApp(app);
@@ -92,7 +95,7 @@ describe('Buying points (real database, HTTP)', () => {
           { points, priceCents, currency: 'USD', isActive: true },
         );
     }
-    send.mockClear();
+    mail.clear();
   });
 
   const http = () => request(app.getHttpServer());
@@ -372,17 +375,16 @@ describe('Buying points (real database, HTTP)', () => {
           heldChange: 0,
         },
       ]);
-      expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({
-          template: 'PAYMENT_RECEIPT',
-          data: expect.objectContaining({
-            points: 220,
-            amountCents: 2000,
-            currency: 'USD',
-            reference,
-          }),
-        }),
-      );
+      const [receipt] = mail.to(user.email);
+      expect(receipt.subject).toBe('Payment receipt: 220 points added');
+      for (const line of [
+        'Package: Starter',
+        'Points: 220',
+        'Amount: 20.00 USD',
+        `Payment reference: ${reference}`,
+      ]) {
+        expect(receipt.text).toContain(line);
+      }
     });
 
     it('a repeated webhook answers 200 and changes nothing (PAY-R4)', async () => {
@@ -398,7 +400,7 @@ describe('Buying points (real database, HTTP)', () => {
 
       expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
       expect(await purchases(user.id)).toHaveLength(1);
-      expect(send).toHaveBeenCalledTimes(1);
+      expect(mail.to(user.email)).toHaveLength(1); // one receipt
     });
 
     it('two first webhooks at the same time still add the points once', async () => {
@@ -457,9 +459,9 @@ describe('Buying points (real database, HTTP)', () => {
       expect(row.status).toBe('FAILED');
       expect(row.failureReason).toBe('Card declined');
       expect(row.failedAt).toBeInstanceOf(Date);
-      expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({ template: 'PAYMENT_FAILED' }),
-      );
+      const [failedMail] = mail.to(user.email);
+      expect(failedMail.subject).toBe('Your payment did not go through');
+      expect(failedMail.text).toContain('Reason: Card declined');
 
       await paid(reference).expect(200);
       row = await paymentRow(payment.id);

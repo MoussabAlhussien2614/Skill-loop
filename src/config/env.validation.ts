@@ -6,31 +6,6 @@ const booleanFlag = z
   .default('false')
   .transform((value) => value === 'true');
 
-/** A comma-separated list of origins, e.g. "http://localhost:5173,https://app.example.com". */
-const originList = z
-  .string()
-  .default('')
-  .transform((value) =>
-    value
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean),
-  )
-  .pipe(
-    z.array(
-      // Zod still runs the refine after z.url() fails, hence the canParse guard.
-      z
-        .url()
-        .refine(
-          (origin) => URL.canParse(origin) && new URL(origin).origin === origin,
-          {
-            error:
-              'CORS_ORIGINS items must be bare origins like https://app.example.com (no path, no trailing slash)',
-          },
-        ),
-    ),
-  );
-
 /**
  * Environment variables the app needs. ConfigModule validates them at startup,
  * so a missing or malformed value stops the app before it serves anything.
@@ -49,10 +24,12 @@ export const envSchema = z
       error:
         'JWT_SECRET must be at least 32 bytes (generate one: openssl rand -base64 32)',
     }),
-    /** Browser origins allowed to call the API. Empty = no cross-origin access. */
-    CORS_ORIGINS: originList,
-    /** The website, where the payment gateway sends the member back (PAY-08). */
-    FRONTEND_URL: z.url().default('http://localhost:5173'),
+    APP_URL: z.url().default('http://localhost:5173'), // frontend base URL, used in email links and payment returns
+    MAIL_FROM: z.string().default('Mahara bi Mahara <no-reply@localhost>'),
+    MAIL_HOST: z.string().optional(), // empty = log emails to the console
+    MAIL_PORT: z.coerce.number().default(1025),
+    MAIL_USER: z.string().optional(),
+    MAIL_PASSWORD: z.string().optional(),
     /** This API's public URL (the fake gateway's checkout page lives here). */
     API_URL: z.url().default('http://localhost:3000'),
     /**

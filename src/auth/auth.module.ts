@@ -9,19 +9,38 @@ import { EmailToken } from './email-token.entity.js';
 import { JwtAuth } from './jwt-auth.provider.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { RefreshTokenService } from './refresh-token.service.js';
+import { UsersModule } from '../users/users.module.js';
+import { WalletModule } from '../wallet/wallet.module.js';
+import { MailModule } from '../mail/mail.module.js';
+import { AuthController } from './auth.controller.js';
+import { AuthService } from './auth.service.js';
+import { PasswordService } from './password.service.js';
+import { EmailTokenService } from './email-token.service.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 
 @Module({
   imports: [
     AuthenticationModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
-        accessToken: { key: config.get('JWT_SECRET', { infer: true }), ttl: '15m' },
+        accessToken: {
+          key: config.get('JWT_SECRET', { infer: true }),
+          ttl: '15m',
+        },
         refreshToken: false, // we store hashed refresh tokens ourselves (ERD)
       }),
     }),
     TypeOrmModule.forFeature([User, RefreshToken, EmailToken]),
+    UsersModule,
+    WalletModule,
+    MailModule,
   ],
-  providers: [JwtAuth, RefreshTokenService, AuthTokensService],
+  controllers: [AuthController],
+  providers: [
+    JwtAuth, RefreshTokenService, AuthTokensService,
+    AuthService, PasswordService, EmailTokenService,
+    LoginAttemptsService,
+  ],
   exports: [AuthTokensService, RefreshTokenService],
 })
 export class AuthModule {}

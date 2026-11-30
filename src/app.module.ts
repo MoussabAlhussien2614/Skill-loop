@@ -2,8 +2,10 @@ import { Module } from '@nestjs/common';
 import { ConditionalModule } from '@nestjs/config';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { CoreModule } from './core/core.module.js';
+import { MailModule } from './mail/mail.module.js';
 import {
   FakeCheckoutModule,
   isFakeCheckoutEnabled,
@@ -16,6 +18,8 @@ import { WalletModule } from './wallet/wallet.module.js';
 @Module({
   imports: [
     CoreModule,
+    AuthModule,
+    MailModule,
     CategoriesModule,
     PricingModule,
     WalletModule,

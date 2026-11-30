@@ -1,15 +1,11 @@
 import { existsSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
-// The e2e tests empty tables, so they run against the test database from
-// .env.test, never the dev database in .env. Variables loaded here win over
+// The e2e tests empty tables, so they must run against a *_test database
+// (test/global-setup.ts refuses anything else). Point DATABASE_URL at it with
+// a .env.test file, or set it in the shell. Variables loaded here win over
 // .env (process.loadEnvFile never overwrites a variable that is already set).
-if (!existsSync('.env.test')) {
-  throw new Error(
-    'Missing .env.test: copy .env.test.example and point DATABASE_URL at a *_test database',
-  );
-}
-process.loadEnvFile('.env.test');
+if (existsSync('.env.test')) process.loadEnvFile('.env.test');
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },

@@ -1,7 +1,7 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { AppException } from '../src/common/app.exception.js';
-import { MailService } from '../src/mail/mail.service.js';
+import { MailTransport } from '../src/mail/mail.transport.js';
 import type { User } from '../src/users/user.entity.js';
 import { VerificationRequest } from '../src/verification/verification-request.entity.js';
 import { VerificationModule } from '../src/verification/verification.module.js';
@@ -13,6 +13,10 @@ import {
   resetDatabase,
   testDatabaseModule,
 } from './helpers/test-db.js';
+import {
+  mailConfigModule,
+  MemoryMailTransport,
+} from './helpers/memory-mail.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LINKS = [
@@ -39,14 +43,14 @@ describe('Verified badge (real database)', () => {
   let dataSource: DataSource;
   let badges: VerificationService;
   let admin: User;
-  const send = vi.fn().mockResolvedValue(undefined);
+  const mail = new MemoryMailTransport();
 
   beforeAll(async () => {
     moduleRef = await Test.createTestingModule({
-      imports: [testDatabaseModule(), VerificationModule],
+      imports: [mailConfigModule(), testDatabaseModule(), VerificationModule],
     })
-      .overrideProvider(MailService)
-      .useValue({ send })
+      .overrideProvider(MailTransport)
+      .useValue(mail)
       .compile();
     dataSource = moduleRef.get(DataSource);
     badges = moduleRef.get(VerificationService);
@@ -56,7 +60,7 @@ describe('Verified badge (real database)', () => {
 
   beforeEach(async () => {
     await resetDatabase(dataSource);
-    send.mockClear();
+    mail.clear();
     admin = await insertUser(dataSource, { role: 'ADMIN', fullName: 'Admin' });
   });
 
@@ -203,11 +207,13 @@ describe('Verified badge (real database)', () => {
         await reloadUser(dataSource, member.id),
       );
       expect(mine.canRequestAt?.toISOString()).toBe(expected);
-      expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({
-          template: 'BADGE_REJECTED',
-          data: { reason: REASON, canRequestAt: expected },
-        }),
+      const [rejectedMail] = mail.to(member.email);
+      expect(rejectedMail.subject).toBe(
+        'Your verified badge request was not approved',
+      );
+      expect(rejectedMail.text).toContain(`Reason: ${REASON}`);
+      expect(rejectedMail.text).toContain(
+        `You can send a new request on ${expected.slice(0, 10)}.`,
       );
     });
 
@@ -260,12 +266,9 @@ describe('Verified badge (real database)', () => {
       expect(after.verifiedBadgeAt).toBeInstanceOf(Date);
       expect(after.pointsAvailable).toBe(100);
       expect(await badgeBonusRows(member.id)).toBe(1);
-      expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({
-          template: 'BADGE_APPROVED',
-          data: { bonusPoints: 100 },
-        }),
-      );
+      const [approvedMail] = mail.to(member.email);
+      expect(approvedMail.subject).toBe('You have the verified badge');
+      expect(approvedMail.text).toContain('We added 100 gift points');
       // a member with the badge cannot ask again
       expect(
         await appError(() => badges.request(member.id, { links: LINKS })),
@@ -295,8 +298,8 @@ describe('Verified badge (real database)', () => {
       let after = await reloadUser(dataSource, member.id);
       expect(after.verifiedBadgeAt).toBeNull();
       expect(after.pointsAvailable).toBe(100); // no points taken back
-      expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({ template: 'BADGE_REMOVED' }),
+      expect(mail.to(member.email).map((m) => m.subject)).toContain(
+        'Your verified badge was removed',
       );
 
       expect(
@@ -308,19 +311,16 @@ describe('Verified badge (real database)', () => {
 
       await ageDecision(member.id, 8);
       const second = await badges.request(member.id, { links: LINKS });
-      send.mockClear();
+      mail.clear();
       await badges.approve(second.id, admin.id);
 
       after = await reloadUser(dataSource, member.id);
       expect(after.verifiedBadgeAt).toBeInstanceOf(Date);
       expect(after.pointsAvailable).toBe(100);
       expect(await badgeBonusRows(member.id)).toBe(1);
-      expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({
-          template: 'BADGE_APPROVED',
-          data: { bonusPoints: 0 },
-        }),
-      );
+      const [secondMail] = mail.to(member.email);
+      expect(secondMail.subject).toBe('You have the verified badge');
+      expect(secondMail.text).not.toContain('gift points'); // no second bonus
     });
 
     it('cannot remove a badge the member does not have: 409, unknown member 404', async () => {

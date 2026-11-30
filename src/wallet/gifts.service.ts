@@ -1,15 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
-import { MailService, type MailTemplate } from '../mail/mail.service.js';
-import { sendSafely } from '../mail/send-safely.js';
-import type { SettingKey } from '../settings/settings.defaults.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { User } from '../users/user.entity.js';
-import { GiftGrant, type GiftGrantType } from './gift-grant.entity.js';
-import {
-  GIFT_TRANSACTION_TYPES,
-  type WalletTransactionType,
-} from './wallet-transaction.entity.js';
+import { GiftGrant } from './gift-grant.entity.js';
+import { GIFT_TRANSACTION_TYPES } from './wallet-transaction.entity.js';
 import { WalletService } from './wallet.service.js';
 
 /** Why a gift was not given. None of these is an error: the caller just carries on. */
@@ -19,7 +13,7 @@ export type GiftSkipReason =
   | 'PHONE_REQUIRED'
   /** This account already received this gift. */
   | 'ALREADY_GRANTED'
-  /** This phone number already received this gift on some account (WELCOME / FIRST_SERVICE only). */
+  /** This phone number already received this gift on some account. */
   | 'PHONE_ALREADY_USED';
 
 export type GiftOutcome =
@@ -31,92 +25,82 @@ export interface GiftTotals {
   total: number;
 }
 
-/** A gift limited per account and per phone. */
-interface PhoneGift {
-  grantType: GiftGrantType;
-  transactionType: WalletTransactionType;
-  accountColumn: 'welcomeGrantedAt' | 'firstServiceBonusAt';
-  pointsSetting: SettingKey & ('welcome_points' | 'gifts.first_service_points');
-  email: MailTemplate;
-}
-
-const WELCOME: PhoneGift = {
-  grantType: 'WELCOME',
-  transactionType: 'WELCOME_BONUS',
-  accountColumn: 'welcomeGrantedAt',
-  pointsSetting: 'welcome_points',
-  email: 'WELCOME_POINTS',
-};
-
-const FIRST_SERVICE: PhoneGift = {
-  grantType: 'FIRST_SERVICE',
-  transactionType: 'FIRST_SERVICE_BONUS',
-  accountColumn: 'firstServiceBonusAt',
-  pointsSetting: 'gifts.first_service_points',
-  email: 'FIRST_SERVICE_POINTS',
-};
-
 /**
- * Gift points (SRS 3.5, 3.8). Each gift is given in one database transaction
- * with its balance change (WAL-R4) and is protected three times against a
- * double grant: the account column, the per-phone row in `gift_grants`
- * (UNIQUE(type, phone)) and the per-account index on `wallet_transactions`.
+ * The first-service and verified-badge gifts (SRS 3.8). The welcome gift is
+ * WelcomeService (called by auth). Like it, these run inside the caller's
+ * database transaction, so the gift and the action that earned it are saved
+ * together (WAL-R4); the caller sends the email after its commit.
  */
 @Injectable()
 export class GiftsService {
-  private readonly logger = new Logger(GiftsService.name);
-
   constructor(
     private readonly dataSource: DataSource,
     private readonly wallet: WalletService,
     private readonly settings: SettingsService,
-    private readonly mail: MailService,
   ) {}
 
   /**
-   * Welcome points (rule 3.5): 150 points once the account has a verified
-   * email AND a phone. Once per account and once per phone number, forever.
-   *
-   * Auth calls it after its own transaction has committed:
-   * - right after the email is verified (normal registration), and
-   * - right after a phone is added or changed (Google registration).
-   *
-   * Safe to call any number of times, also concurrently: when the account is
-   * not eligible (yet) it gives nothing and says why. Never throws for a
-   * business reason. Emails the member when points were given.
+   * First published service bonus (rule 3.8, SRV-12): 80 points when a
+   * verified member creates their first service. Once per account
+   * (`first_service_bonus_at`) and once per phone (`gift_grants`). Archiving
+   * and creating again gives nothing. Safe to call more than once.
    */
-  async grantWelcomeIfEligible(userId: string): Promise<GiftOutcome> {
-    return this.grantPhoneGift(userId, WELCOME);
-  }
+  async grantFirstServiceIfEligible(
+    manager: EntityManager,
+    userId: string,
+  ): Promise<GiftOutcome> {
+    const user = await this.lockUser(manager, userId);
+    if (!user) return skip('USER_NOT_FOUND');
+    if (!user.emailVerifiedAt) return skip('EMAIL_NOT_VERIFIED');
+    if (!user.phone) return skip('PHONE_REQUIRED');
+    if (user.firstServiceBonusAt) return skip('ALREADY_GRANTED');
 
-  /**
-   * First published service bonus (rule 3.8): 80 points when a verified
-   * member creates their first service. Once per account and once per phone.
-   * The services module calls it after the service is saved. Safe to call
-   * more than once (archive + create again gives nothing).
-   */
-  async grantFirstServiceIfEligible(userId: string): Promise<GiftOutcome> {
-    return this.grantPhoneGift(userId, FIRST_SERVICE);
+    const points = await this.settings.getNumber(
+      'gifts.first_service_points',
+      manager,
+    );
+    // ON CONFLICT DO NOTHING: a phone that already got this gift inserts no row,
+    // and the transaction stays usable (a plain unique violation would abort it).
+    const inserted = await manager
+      .createQueryBuilder()
+      .insert()
+      .into(GiftGrant)
+      .values({ type: 'FIRST_SERVICE', phone: user.phone, userId, points })
+      .orIgnore()
+      .returning('id')
+      .execute();
+    if ((inserted.raw as unknown[]).length === 0)
+      return skip('PHONE_ALREADY_USED');
+
+    const transaction = await this.wallet.apply(manager, {
+      userId,
+      type: 'FIRST_SERVICE_BONUS',
+      availableChange: points,
+    });
+    await manager.update(
+      User,
+      { id: userId },
+      { firstServiceBonusAt: new Date() },
+    );
+    return { granted: true, points, transactionId: transaction.id };
   }
 
   /**
    * Verified badge bonus (rule 3.8, VER-05, VER-R2): 100 points on the first
-   * badge approval only. Runs inside the approval's transaction (`manager`),
-   * so the badge and the bonus are saved together. No email here: the
-   * "badge approved" email mentions the bonus.
+   * badge approval only (`badge_bonus_granted_at`), never again after a removal.
    */
   async grantBadgeBonusIfEligible(
     manager: EntityManager,
     userId: string,
   ): Promise<GiftOutcome> {
-    const user = await manager.getRepository(User).findOne({
-      where: { id: userId },
-      lock: { mode: 'pessimistic_write' },
-    });
+    const user = await this.lockUser(manager, userId);
     if (!user) return skip('USER_NOT_FOUND');
     if (user.badgeBonusGrantedAt) return skip('ALREADY_GRANTED');
 
-    const points = await this.settings.get('gifts.verified_badge_points');
+    const points = await this.settings.getNumber(
+      'gifts.verified_badge_points',
+      manager,
+    );
     const transaction = await this.wallet.apply(manager, {
       userId,
       type: 'VERIFIED_BADGE_BONUS',
@@ -130,7 +114,7 @@ export class GiftsService {
     return { granted: true, points, transactionId: transaction.id };
   }
 
-  /** Gift points given, for the admin dashboard (`giftPointsGiven`). Month in UTC. */
+  /** Gift points given (welcome + first service + badge), for the admin dashboard. Month in UTC. */
   async totals(now: Date = new Date()): Promise<GiftTotals> {
     const monthStart = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
@@ -145,68 +129,15 @@ export class GiftsService {
     return { thisMonth: row.thisMonth, total: row.total };
   }
 
-  private async grantPhoneGift(
+  /** Locking the member's row makes concurrent calls for one account run one after the other. */
+  private lockUser(
+    manager: EntityManager,
     userId: string,
-    gift: PhoneGift,
-  ): Promise<GiftOutcome> {
-    const result = await this.dataSource.transaction(async (manager) => {
-      // Locking the user row makes concurrent calls for one account run one after the other.
-      const user = await manager.getRepository(User).findOne({
-        where: { id: userId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!user) return { outcome: skip('USER_NOT_FOUND') };
-      if (!user.emailVerifiedAt) return { outcome: skip('EMAIL_NOT_VERIFIED') };
-      if (!user.phone) return { outcome: skip('PHONE_REQUIRED') };
-      if (user[gift.accountColumn]) return { outcome: skip('ALREADY_GRANTED') };
-
-      const points = await this.settings.get(gift.pointsSetting);
-      // ON CONFLICT DO NOTHING: a phone that already got this gift gives no row,
-      // and the transaction stays usable (a plain unique violation would abort it).
-      const inserted = await manager
-        .createQueryBuilder()
-        .insert()
-        .into(GiftGrant)
-        .values({ type: gift.grantType, phone: user.phone, userId, points })
-        .orIgnore()
-        .returning('id')
-        .execute();
-      if ((inserted.raw as unknown[]).length === 0)
-        return { outcome: skip('PHONE_ALREADY_USED') };
-
-      const transaction = await this.wallet.apply(manager, {
-        userId,
-        type: gift.transactionType,
-        availableChange: points,
-      });
-      await manager.update(
-        User,
-        { id: userId },
-        { [gift.accountColumn]: new Date() },
-      );
-
-      const outcome: GiftOutcome = {
-        granted: true,
-        points,
-        transactionId: transaction.id,
-      };
-      return { outcome, user };
+  ): Promise<User | null> {
+    return manager.getRepository(User).findOne({
+      where: { id: userId },
+      lock: { mode: 'pessimistic_write' },
     });
-
-    // Only after the commit: a rolled-back gift never sends an email.
-    if (result.outcome.granted && result.user) {
-      await sendSafely(
-        this.mail,
-        {
-          to: result.user.email,
-          language: result.user.language,
-          template: gift.email,
-          data: { points: result.outcome.points },
-        },
-        this.logger,
-      );
-    }
-    return result.outcome;
   }
 }
 

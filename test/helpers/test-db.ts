@@ -24,18 +24,38 @@ export function testDatabaseModule() {
 }
 
 /** Seed tables the migrations fill and the tests read, never emptied. */
-const SEEDED_TABLES = ['migrations', 'categories', 'point_packages'];
+const SEEDED_TABLES = [
+  'migrations',
+  'categories',
+  'point_packages',
+  'settings',
+];
 
-/** Empties every table except the seeded ones. */
+/**
+ * Empties every table except the seeded ones. `settings.updated_by` points at
+ * `users`, so TRUNCATE ... CASCADE empties `settings` too: its rows are saved
+ * first and put back (without the admin, who is gone).
+ */
 export async function resetDatabase(dataSource: DataSource): Promise<void> {
   const rows = (await dataSource.query(
     `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND NOT (tablename = ANY($1))`,
     [SEEDED_TABLES],
   )) as Array<{ tablename: string }>;
   if (rows.length === 0) return;
-  await dataSource.query(
-    `TRUNCATE ${rows.map((r) => `"${r.tablename}"`).join(', ')} CASCADE`,
-  );
+  await dataSource.transaction(async (manager) => {
+    const settings = (await manager.query(
+      `SELECT "key", "value", "description" FROM "settings"`,
+    )) as Array<{ key: string; value: unknown; description: string }>;
+    await manager.query(
+      `TRUNCATE ${rows.map((r) => `"${r.tablename}"`).join(', ')} CASCADE`,
+    );
+    for (const s of settings) {
+      await manager.query(
+        `INSERT INTO "settings" ("key", "value", "description") VALUES ($1, $2::jsonb, $3)`,
+        [s.key, JSON.stringify(s.value), s.description],
+      );
+    }
+  });
 }
 
 let phoneCounter = 0;
@@ -61,6 +81,7 @@ export async function insertUser(
       email: `member-${randomUUID()}@example.com`,
       phone: newPhone(),
       emailVerifiedAt: new Date(),
+      language: 'en',
       ...overrides,
     }),
   );

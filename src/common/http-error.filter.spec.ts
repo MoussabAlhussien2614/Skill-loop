@@ -7,9 +7,12 @@ import { AppException } from './app.exception.js';
 import { HttpErrorFilter } from './http-error.filter.js';
 
 function run(exception: unknown) {
+  const setHeader = vi.fn();
   const json = vi.fn();
   const status = vi.fn().mockReturnValue({ json });
-  const host = { switchToHttp: () => ({ getResponse: () => ({ status }) }) };
+  const host = {
+    switchToHttp: () => ({ getResponse: () => ({ status, setHeader }) }),
+  };
   new HttpErrorFilter().catch(exception, host as never);
   return {
     status: status.mock.calls[0][0] as number,
@@ -25,39 +28,6 @@ describe('HttpErrorFilter', () => {
       status: 409,
       body: {
         error: { code: 'EMAIL_TAKEN', message: 'This email is already used' },
-      },
-    });
-  });
-
-  it('passes a detail value through (SRS 16: pointsNeeded, canRequestAt)', () => {
-    const res = run(
-      new AppException(
-        422,
-        'INSUFFICIENT_POINTS',
-        "You don't have enough points",
-        [
-          {
-            field: 'pointsNeeded',
-            message: 'You need 110 more points',
-            value: 110,
-          },
-        ],
-      ),
-    );
-    expect(res).toEqual({
-      status: 422,
-      body: {
-        error: {
-          code: 'INSUFFICIENT_POINTS',
-          message: "You don't have enough points",
-          details: [
-            {
-              field: 'pointsNeeded',
-              message: 'You need 110 more points',
-              value: 110,
-            },
-          ],
-        },
       },
     });
   });
@@ -94,5 +64,46 @@ describe('HttpErrorFilter', () => {
       status: 500,
       body: { error: { code: 'INTERNAL_ERROR', message: 'Unexpected error' } },
     });
+  });
+
+  it('passes a detail value through (SRS 16: pointsNeeded, canRequestAt)', () => {
+    const details = [
+      {
+        field: 'pointsNeeded',
+        message: 'You need 110 more points',
+        value: 110,
+      },
+    ];
+    expect(
+      run(
+        new AppException(
+          422,
+          'INSUFFICIENT_POINTS',
+          "You don't have enough points",
+          details,
+        ),
+      ),
+    ).toEqual({
+      status: 422,
+      body: {
+        error: {
+          code: 'INSUFFICIENT_POINTS',
+          message: "You don't have enough points",
+          details,
+        },
+      },
+    });
+  });
+
+  it('sends Retry-After for rate limits', () => {
+    const setHeader = vi.fn();
+    const json = vi.fn();
+    const res = { status: vi.fn().mockReturnValue({ json }), setHeader };
+    const host = { switchToHttp: () => ({ getResponse: () => res }) };
+    new HttpErrorFilter().catch(
+      new AppException(429, 'RATE_LIMITED', 'Slow down', undefined, 42),
+      host as never,
+    );
+    expect(setHeader).toHaveBeenCalledWith('Retry-After', '42');
   });
 });

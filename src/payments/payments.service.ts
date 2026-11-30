@@ -14,8 +14,7 @@ import {
 import { AppException } from '../common/app.exception.js';
 import { pageOf, skipTake, type Page } from '../common/pagination.js';
 import type { Env } from '../config/env.validation.js';
-import { MailService, type MailMessage } from '../mail/mail.service.js';
-import { sendSafely } from '../mail/send-safely.js';
+import { MailService } from '../mail/mail.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { User } from '../users/user.entity.js';
 import { assertVerifiedMember } from '../users/verified-member.js';
@@ -26,6 +25,7 @@ import {
   type WebhookEvent,
 } from './gateway/payment-gateway.js';
 import { Payment } from './payment.entity.js';
+import { PointPackage } from './point-package.entity.js';
 import {
   toAdminPaymentResponse,
   toPaymentResponse,
@@ -100,8 +100,8 @@ export class PaymentsService {
       );
     }
     const pkg = await this.packages.findAvailable(input.packageId);
-    const maxPerDay = await this.settings.get('payments.max_per_day');
-    const expiryMinutes = await this.settings.get(
+    const maxPerDay = await this.settings.getNumber('payments.max_per_day');
+    const expiryMinutes = await this.settings.getNumber(
       'payments.pending_expiry_minutes',
     );
 
@@ -393,10 +393,17 @@ export class PaymentsService {
       },
     );
     if (!result.affected) return;
-    await this.email(payment.userId, 'PAYMENT_FAILED', {
-      paymentId: payment.id,
-      reason: event.failureReason ?? 'The payment was not completed',
-    });
+    const user = await this.dataSource
+      .getRepository(User)
+      .findOneBy({ id: payment.userId });
+    if (user) {
+      // Never awaited: MailService never throws (it logs).
+      void this.mail.sendPaymentFailed(
+        user,
+        payment.id,
+        event.failureReason ?? 'The payment was not completed',
+      );
+    }
   }
 
   private async markPaid(payment: Payment, event: WebhookEvent): Promise<void> {
@@ -447,6 +454,7 @@ export class PaymentsService {
       return {
         id: locked.id,
         userId: locked.userId,
+        packageId: locked.packageId,
         points: locked.points,
         priceCents: locked.priceCents,
         currency: locked.currency,
@@ -455,43 +463,34 @@ export class PaymentsService {
       };
     });
 
-    if (paid) {
-      await this.email(paid.userId, 'PAYMENT_RECEIPT', {
-        paymentId: paid.id,
-        points: paid.points,
-        amountCents: paid.priceCents,
-        currency: paid.currency,
-        paidAt: paid.paidAt.toISOString(),
-        reference: paid.gatewayReference,
-      });
-    }
+    if (!paid) return;
+    // The receipt is sent after the commit (PAY-13).
+    const [user, pkg] = await Promise.all([
+      this.dataSource.getRepository(User).findOneBy({ id: paid.userId }),
+      this.dataSource
+        .getRepository(PointPackage)
+        .findOneBy({ id: paid.packageId }),
+    ]);
+    if (!user) return;
+    void this.mail.sendPaymentReceipt(user, paid.id, {
+      packageName: (user.language === 'ar' ? pkg?.nameAr : pkg?.nameEn) ?? '-',
+      points: paid.points,
+      priceCents: paid.priceCents,
+      currency: paid.currency,
+      paidAt: paid.paidAt,
+      reference: paid.gatewayReference,
+    });
   }
 
   /** Our website page the gateway sends the member back to (PAY-08): returnTo or the wallet. */
   private returnUrl(payment: Pick<Payment, 'id' | 'returnTo'>): string {
-    const frontend = new URL(this.config.get('FRONTEND_URL', { infer: true }));
+    const frontend = new URL(this.config.get('APP_URL', { infer: true }));
     const url = new URL(payment.returnTo ?? '/wallet', frontend);
     // returnTo is validated as a relative path; this is the second lock on the door.
     if (url.origin !== frontend.origin)
       throw new Error(`returnTo left the site: ${payment.returnTo}`);
     url.searchParams.set('paymentId', payment.id);
     return url.toString();
-  }
-
-  private async email(
-    userId: string,
-    template: MailMessage['template'],
-    data: MailMessage['data'],
-  ): Promise<void> {
-    const user = await this.dataSource
-      .getRepository(User)
-      .findOneBy({ id: userId });
-    if (!user) return;
-    await sendSafely(
-      this.mail,
-      { to: user.email, language: user.language, template, data },
-      this.logger,
-    );
   }
 }
 

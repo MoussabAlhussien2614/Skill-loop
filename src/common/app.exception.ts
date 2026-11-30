@@ -20,7 +20,8 @@ export class AppException extends HttpException {
     code: string,
     message: string,
     details?: ErrorDetail[],
+    retryAfterSeconds?: number,
   ) {
-    super({ code, message, details }, status);
+    super({ code, message, details, retryAfter: retryAfterSeconds }, status);
   }
 }

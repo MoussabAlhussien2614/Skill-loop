@@ -1,19 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import {
-  SETTINGS_DEFAULTS,
-  type SettingKey,
-  type Settings,
-} from './settings.defaults.js';
+import { InjectRepository } from '@nestjs/typeorm';
+import { EntityManager, Repository } from 'typeorm';
+import { Setting } from './setting.entity.js';
 
-/**
- * The only way code reads a configurable value (SRS 18). Today it returns the
- * defaults; when the `settings` table arrives with the admin module, only this
- * class changes. It is async already so callers won't have to.
- */
 @Injectable()
 export class SettingsService {
-  get<K extends SettingKey>(key: K): Promise<Settings[K]> {
-    // A copy, so a caller changing an array or object can't change the defaults.
-    return Promise.resolve(structuredClone(SETTINGS_DEFAULTS[key]));
+  constructor(@InjectRepository(Setting) private readonly settings: Repository<Setting>) {}
+
+  /** A missing or non-numeric setting is a configuration bug, so it fails loudly (500). */
+  async getNumber(key: string, manager?: EntityManager): Promise<number> {
+    const repo = manager ? manager.getRepository(Setting) : this.settings;
+    const row = await repo.findOneBy({ key });
+    if (typeof row?.value !== 'number') {
+      throw new Error(`Setting "${key}" is missing or is not a number`);
+    }
+    return row.value;
   }
 }

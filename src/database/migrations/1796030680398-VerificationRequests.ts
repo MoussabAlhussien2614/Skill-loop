@@ -1,8 +1,8 @@
 /** SRS v1.3 verified badge (5.8): verification_requests. */
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class VerificationRequests1795976193471 implements MigrationInterface {
-  name = 'VerificationRequests1795976193471';
+export class VerificationRequests1796030680398 implements MigrationInterface {
+  name = 'VerificationRequests1796030680398';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
@@ -26,9 +26,18 @@ export class VerificationRequests1795976193471 implements MigrationInterface {
     await queryRunner.query(
       `ALTER TABLE "verification_requests" ADD CONSTRAINT "fk_verification_requests_revoked_by" FOREIGN KEY ("revoked_by") REFERENCES "users"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`,
     );
+    // SRS 18 badge settings (VER-01, VER-06)
+    await queryRunner.query(
+      `INSERT INTO "settings" ("key", "value", "description") VALUES
+       ('badge.reapply_days', '7', 'Days to wait before a new verified badge request after a rejection or removal (VER-06)'),
+       ('badge.max_links', '5', 'Most proof links in a verified badge request (VER-01)')`,
+    );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(
+      `DELETE FROM "settings" WHERE "key" IN ('badge.reapply_days', 'badge.max_links')`,
+    );
     await queryRunner.query(
       `ALTER TABLE "verification_requests" DROP CONSTRAINT "fk_verification_requests_revoked_by"`,
     );

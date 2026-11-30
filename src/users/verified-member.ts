@@ -4,8 +4,8 @@ import type { User } from './user.entity.js';
 
 /**
  * A "verified member" has a verified email AND a phone (SRS 1.5). Throws the
- * contract's 403s otherwise. The auth "verified member" guard can reuse this,
- * so both places give the same codes and messages.
+ * same 403s, codes and messages as VerifiedGuard (src/auth/guards), for
+ * services that re-check inside their transaction on a freshly locked row.
  */
 export function assertVerifiedMember(
   user: Pick<User, 'emailVerifiedAt' | 'phone'>,
@@ -14,14 +14,14 @@ export function assertVerifiedMember(
     throw new AppException(
       HttpStatus.FORBIDDEN,
       'EMAIL_NOT_VERIFIED',
-      'Please verify your email first',
+      'Verify your email first',
     );
   }
   if (!user.phone) {
     throw new AppException(
       HttpStatus.FORBIDDEN,
       'PHONE_REQUIRED',
-      'Please add your phone number first',
+      'Add your phone number first',
     );
   }
 }

@@ -1,34 +1,21 @@
 import {
-  Check,
-  Column,
-  CreateDateColumn,
-  Entity,
-  JoinColumn,
-  ManyToOne,
-  PrimaryGeneratedColumn,
-  Unique,
+  Check, Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, Unique,
 } from 'typeorm';
-import type { Relation } from 'typeorm';
 import { User } from '../users/user.entity.js';
 
-export const GIFT_GRANT_TYPES = ['WELCOME', 'FIRST_SERVICE'] as const;
-export type GiftGrantType = (typeof GIFT_GRANT_TYPES)[number];
+export type GiftType = 'WELCOME' | 'FIRST_SERVICE';
 
-/**
- * One gift of each type per phone number, forever (SRS 3.5, 3.8). Changing
- * the phone or registering again with an old phone gives nothing new.
- */
+/** One gift of each type per phone number, forever (SRS 3.5 and 3.8). */
 @Entity('gift_grants')
-@Check('chk_gift_grants_type', `"type" IN ('WELCOME', 'FIRST_SERVICE')`)
+@Check('chk_gift_grants_type', `"type" IN ('WELCOME','FIRST_SERVICE')`)
 @Unique('uq_gift_grants_type_phone', ['type', 'phone'])
 export class GiftGrant {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   @Column({ type: 'varchar', length: 20 })
-  type!: GiftGrantType;
+  type!: GiftType;
 
-  /** The phone at the time of the gift (E.164). */
   @Column({ type: 'varchar', length: 20 })
   phone!: string;
 
@@ -36,13 +23,10 @@ export class GiftGrant {
   userId!: string;
 
   @ManyToOne(() => User)
-  @JoinColumn({
-    name: 'user_id',
-    foreignKeyConstraintName: 'fk_gift_grants_user',
-  })
-  user?: Relation<User>;
+  @JoinColumn({ name: 'user_id', foreignKeyConstraintName: 'fk_gift_grants_user' })
+  user?: User;
 
-  /** The amount given at the time (150 / 80). */
+  /** The amount at the time (150 or 80), so later setting changes don't rewrite history. */
   @Column({ type: 'int' })
   points!: number;
 

@@ -1,10 +1,9 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, Repository } from 'typeorm';
 import { AppException } from '../common/app.exception.js';
 import { pageOf, skipTake, type Page } from '../common/pagination.js';
-import { MailService, type MailMessage } from '../mail/mail.service.js';
-import { sendSafely } from '../mail/send-safely.js';
+import { MailService } from '../mail/mail.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { hasVerifiedBadge } from '../users/user-summary.js';
 import { User } from '../users/user.entity.js';
@@ -29,8 +28,6 @@ const ADMIN_RELATIONS = { user: true, reviewer: true, revoker: true } as const;
 /** Verified badge (SRS 5.8, VER-01 → VER-09, VER-R1 → VER-R4). */
 @Injectable()
 export class VerificationService {
-  private readonly logger = new Logger(VerificationService.name);
-
   constructor(
     @InjectRepository(VerificationRequest)
     private readonly requests: Repository<VerificationRequest>,
@@ -57,7 +54,7 @@ export class VerificationService {
     userId: string,
     input: CreateVerificationInput,
   ): Promise<VerificationRequestResponse> {
-    const maxLinks = await this.settings.get('badge.max_links');
+    const maxLinks = await this.settings.getNumber('badge.max_links');
     if (input.links.length > maxLinks) {
       throw new AppException(
         HttpStatus.BAD_REQUEST,
@@ -163,7 +160,8 @@ export class VerificationService {
       },
     );
 
-    await this.email(user, 'BADGE_APPROVED', { bonusPoints });
+    // After the commit, and never awaited: MailService never throws (it logs).
+    void this.mail.sendBadgeApproved(user, bonusPoints);
     return this.get(id);
   }
 
@@ -186,10 +184,11 @@ export class VerificationService {
     const user = await this.dataSource
       .getRepository(User)
       .findOneByOrFail({ id: userId });
-    await this.email(user, 'BADGE_REJECTED', {
+    void this.mail.sendBadgeRejected(
+      user,
       reason,
-      canRequestAt: (await this.waitUntil(reviewedAt)).toISOString(),
-    });
+      await this.waitUntil(reviewedAt),
+    );
     return this.get(id);
   }
 
@@ -241,10 +240,11 @@ export class VerificationService {
       },
     );
 
-    await this.email(user, 'BADGE_REMOVED', {
+    void this.mail.sendBadgeRemoved(
+      user,
       reason,
-      canRequestAt: (await this.waitUntil(revokedAt)).toISOString(),
-    });
+      await this.waitUntil(revokedAt),
+    );
     return this.get(requestId);
   }
 
@@ -326,20 +326,8 @@ export class VerificationService {
   }
 
   private async waitUntil(from: Date): Promise<Date> {
-    const days = await this.settings.get('badge.reapply_days');
+    const days = await this.settings.getNumber('badge.reapply_days');
     return new Date(from.getTime() + days * DAY_MS);
-  }
-
-  private email(
-    user: User,
-    template: MailMessage['template'],
-    data: MailMessage['data'],
-  ): Promise<void> {
-    return sendSafely(
-      this.mail,
-      { to: user.email, language: user.language, template, data },
-      this.logger,
-    );
   }
 }
 

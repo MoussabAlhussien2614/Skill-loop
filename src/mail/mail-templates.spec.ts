@@ -1,4 +1,10 @@
-import { escapeHtml, verifyEmailContent } from './mail-templates.js';
+import {
+  badgeApprovedContent,
+  badgeRejectedContent,
+  escapeHtml,
+  paymentReceiptContent,
+  verifyEmailContent,
+} from './mail-templates.js';
 
 describe('mail templates', () => {
   it('escapes the user name in html', () => {
@@ -32,5 +38,50 @@ describe('mail templates', () => {
 
   it('escapes special characters', () => {
     expect(escapeHtml(`a&b"c'`)).toBe('a&amp;b&quot;c&#39;');
+  });
+});
+
+describe('notice templates (points, badge, payments)', () => {
+  const canRequestAt = new Date('2026-12-06T10:00:00Z');
+
+  it('escapes an admin reason in the HTML but keeps it readable in the text', () => {
+    const content = badgeRejectedContent(
+      'en',
+      'Sara',
+      '<b>fake</b> links',
+      canRequestAt,
+      'https://app.test/verification',
+    );
+    expect(content.html).toContain('&lt;b&gt;fake&lt;/b&gt; links');
+    expect(content.html).not.toContain('<b>fake</b>');
+    expect(content.text).toContain('Reason: <b>fake</b> links');
+    expect(content.text).toContain('You can send a new request on 2026-12-06.');
+  });
+
+  it('writes Arabic right to left', () => {
+    const content = paymentReceiptContent(
+      'ar',
+      'سارة',
+      {
+        packageName: 'باقة البداية',
+        points: 220,
+        priceCents: 2000,
+        currency: 'USD',
+        paidAt: canRequestAt,
+        reference: 'fake_1',
+      },
+      'https://app.test/wallet',
+    );
+    expect(content.html).toContain('dir="rtl"');
+    expect(content.text).toContain('المبلغ: 20.00 USD');
+  });
+
+  it('mentions the badge bonus only when there is one', () => {
+    expect(
+      badgeApprovedContent('en', 'Sara', 100, 'https://app.test/me').text,
+    ).toContain('100 gift points');
+    expect(
+      badgeApprovedContent('en', 'Sara', 0, 'https://app.test/me').text,
+    ).not.toContain('gift points');
   });
 });

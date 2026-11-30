@@ -7,13 +7,31 @@ import {
   PrimaryGeneratedColumn,
   JoinColumn,
   ManyToOne,
+  Unique,
 } from 'typeorm';
+import type { Relation } from 'typeorm';
+import { Payment } from '../payments/payment.entity.js';
 import { User } from '../users/user.entity.js';
 
 export type WalletTransactionType =
-  | 'WELCOME_BONUS' | 'FIRST_SERVICE_BONUS' | 'VERIFIED_BADGE_BONUS' | 'PURCHASE'
-  | 'BOOKING_HOLD' | 'BOOKING_REFUND' | 'BOOKING_PAYMENT' | 'BOOKING_EARNING'
-  | 'DISPUTE_REFUND' | 'DISPUTE_EARNING' | 'ADMIN_ADJUSTMENT';
+  | 'WELCOME_BONUS'
+  | 'FIRST_SERVICE_BONUS'
+  | 'VERIFIED_BADGE_BONUS'
+  | 'PURCHASE'
+  | 'BOOKING_HOLD'
+  | 'BOOKING_REFUND'
+  | 'BOOKING_PAYMENT'
+  | 'BOOKING_EARNING'
+  | 'DISPUTE_REFUND'
+  | 'DISPUTE_EARNING'
+  | 'ADMIN_ADJUSTMENT';
+
+/** The one-time gifts (WAL-R5, SRS 3.8): the same list as the uq_wallet_gift_once index. */
+export const GIFT_TRANSACTION_TYPES = [
+  'WELCOME_BONUS',
+  'FIRST_SERVICE_BONUS',
+  'VERIFIED_BADGE_BONUS',
+] as const satisfies readonly WalletTransactionType[];
 
 @Entity('wallet_transactions')
 @Check(
@@ -31,6 +49,8 @@ export type WalletTransactionType =
   where: '"booking_id" IS NOT NULL',
 })
 @Index('idx_wallet_user_created', ['userId', 'createdAt'])
+// One payment never adds points twice (PAY-R4).
+@Unique('uq_wallet_transactions_payment', ['paymentId'])
 export class WalletTransaction {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -63,6 +83,17 @@ export class WalletTransaction {
   /** Plain uuid for now: the bookings table (and its foreign key) comes in the Bookings feature. */
   @Column({ name: 'booking_id', type: 'uuid', nullable: true })
   bookingId!: string | null;
+
+  /** The purchase, for PURCHASE (SRS 12.3). */
+  @Column({ name: 'payment_id', type: 'uuid', nullable: true })
+  paymentId!: string | null;
+
+  @ManyToOne(() => Payment)
+  @JoinColumn({
+    name: 'payment_id',
+    foreignKeyConstraintName: 'fk_wallet_transactions_payment',
+  })
+  payment?: Relation<Payment>;
 
   @Column({ type: 'varchar', length: 300, nullable: true })
   note!: string | null;

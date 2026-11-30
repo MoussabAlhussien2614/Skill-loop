@@ -4,6 +4,9 @@ import { CreateCategories1795870517083 } from './1795870517083-CreateCategories.
 import { SeedCategories1795870600000 } from './1795870600000-SeedCategories.js';
 import { GiftGrantsSync1795979335650 } from './1795979335650-SyncSpecV13.js';
 import { AddSettings1795983666606 } from './1795983666606-AddSettings.js';
+import { WalletTypesFix1796030600000 } from './1796030600000-WalletTypesFix.js';
+import { VerificationRequests1796030680398 } from './1796030680398-VerificationRequests.js';
+import { Payments1796030681398 } from './1796030681398-Payments.js';
 
 /**
  * Every migration, oldest first. After `npm run migration:generate`, import
@@ -15,4 +18,7 @@ export const migrations: Array<new () => MigrationInterface> = [
   SeedCategories1795870600000,
   GiftGrantsSync1795979335650,
   AddSettings1795983666606,
+  WalletTypesFix1796030600000,
+  VerificationRequests1796030680398,
+  Payments1796030681398,
 ];

@@ -4,6 +4,7 @@ import { Booking } from '../bookings/booking.entity.js';
 import { RefreshToken } from '../auth/refresh-token.entity.js';
 import { CategorySuggestion } from '../categories/category-suggestion.entity.js';
 import { Category } from '../categories/category.entity.js';
+import { Dispute } from '../disputes/dispute.entity.js';
 import { Payment } from '../payments/payment.entity.js';
 import { PointPackage } from '../payments/point-package.entity.js';
 import { Service } from '../services/service.entity.js';
@@ -28,4 +29,5 @@ export const entities: Array<new () => object> = [
   Service,
   Booking,
   BookingEvent,
+  Dispute,
 ];

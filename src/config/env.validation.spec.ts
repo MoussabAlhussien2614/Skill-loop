@@ -66,4 +66,10 @@ describe('envSchema: fake payment gateway (development only)', () => {
         .success,
     ).toBe(false);
   });
+
+  it('MAIL_TIME_ZONE defaults to UTC and must be an IANA zone', () => {
+    expect(envSchema.parse(fake).MAIL_TIME_ZONE).toBe('UTC');
+    expect(envSchema.parse({ ...fake, MAIL_TIME_ZONE: 'Asia/Amman' }).MAIL_TIME_ZONE).toBe('Asia/Amman');
+    expect(envSchema.safeParse({ ...fake, MAIL_TIME_ZONE: 'Mars/Base' }).success).toBe(false);
+  });
 });

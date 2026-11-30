@@ -34,6 +34,17 @@ export class BookingTransitions {
     private readonly users: UsersService,
   ) {}
 
+  /**
+   * The booking, locked for the rest of the caller's transaction, or null.
+   * For other modules (disputes) that change a booking through `move`.
+   */
+  lock(manager: EntityManager, bookingId: string): Promise<Booking | null> {
+    return manager.getRepository(Booking).findOne({
+      where: { id: bookingId },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
+
   /** Saves the changes and one history row (BOOK-15). `to` may equal the current status (SCHEDULE_SET). */
   async move(
     manager: EntityManager,
@@ -107,5 +118,38 @@ export class BookingTransitions {
 
     await this.services.incrementCompleted(manager, booking.serviceId);
     await this.users.incrementCompletedBookings(manager, booking.providerId);
+  }
+
+  /**
+   * Resolved dispute (9.3 #14, SRS 10.3): receiver held −P and available
+   * +refund (DISPUTE_REFUND); provider +(P − refund) (DISPUTE_EARNING, only
+   * when above 0). User-id order, as in `complete`. No completed counters:
+   * RESOLVED is not COMPLETED.
+   */
+  async settleDispute(
+    manager: EntityManager,
+    booking: Booking,
+    refund: number,
+  ): Promise<void> {
+    const earning = booking.pricePoints - refund;
+    const changes: BalanceChange[] = [
+      {
+        userId: booking.receiverId,
+        type: 'DISPUTE_REFUND',
+        availableChange: refund,
+        heldChange: -booking.pricePoints,
+        bookingId: booking.id,
+      },
+    ];
+    if (earning > 0) {
+      changes.push({
+        userId: booking.providerId,
+        type: 'DISPUTE_EARNING',
+        availableChange: earning,
+        bookingId: booking.id,
+      });
+    }
+    changes.sort((a, b) => a.userId.localeCompare(b.userId));
+    for (const change of changes) await this.wallet.apply(manager, change);
   }
 }

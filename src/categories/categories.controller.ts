@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { Public } from '@nestjs/authentication';
 import {
   CategoriesService,
   type CategoryResponse,
@@ -8,7 +9,8 @@ import {
 export class CategoriesController {
   constructor(private readonly categories: CategoriesService) {}
 
-  /** Public (CAT-01). */
+  /** Anyone, no login (CAT-01): opts out of the global auth guard. */
+  @Public()
   @Get()
   async list(): Promise<{ data: CategoryResponse[] }> {
     return { data: await this.categories.listActive() };

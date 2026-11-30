@@ -1,101 +1,91 @@
-import {
-  COMPLEXITIES,
-  SESSION_DURATIONS,
-  SESSION_LEVELS,
-} from './pricing.constants.js';
+import { COMPLEXITIES, SESSION_LEVELS } from './pricing.constants.js';
 import {
   isPriceAllowed,
   quote,
   round5,
   type PricingFactors,
+  type PricingInput,
+  type PricingSettings,
 } from './pricing.js';
 
-// Initial values from SRS 6.4.
-const languages: PricingFactors = {
-  baseRate: 20,
-  basePoints: 40,
-  minPoints: 10,
-  maxPoints: 200,
+/** SRS 18 defaults (v1.3). */
+const V13: PricingSettings = {
+  levelMultipliers: { BEGINNER: 1.0, INTERMEDIATE: 1.25, EXPERT: 1.5 },
+  complexityMultipliers: { SIMPLE: 1.0, MEDIUM: 1.3, COMPLEX: 1.6 },
+  adjustPercent: 20,
 };
-const programming: PricingFactors = {
-  baseRate: 30,
-  basePoints: 100,
-  minPoints: 15,
-  maxPoints: 400,
-};
-const design: PricingFactors = {
-  baseRate: 25,
-  basePoints: 60,
-  minPoints: 15,
-  maxPoints: 400,
-};
-const translation: PricingFactors = {
-  baseRate: 20,
-  basePoints: 15,
-  minPoints: 10,
-  maxPoints: 300,
+const SESSION_DURATIONS = [60, 120];
+
+/** SRS 6.4 (v1.3): every category starts with these values. */
+const category: PricingFactors = {
+  baseRate: 80,
+  basePoints: 120,
+  minPoints: 60,
+  maxPoints: 500,
 };
 
-describe('quote: SRS 3.4 examples', () => {
-  it('English, 60 min, Intermediate -> 25, range 20-30', () => {
-    expect(
-      quote(languages, {
-        type: 'SESSION',
-        durationMinutes: 60,
-        level: 'INTERMEDIATE',
-      }),
-    ).toEqual({
-      suggested: 25,
-      minAllowed: 20,
-      maxAllowed: 30,
-      categoryMin: 10,
-      categoryMax: 200,
-    });
-  });
-
-  it('English, 30 min, Beginner -> 10, range 10-12 (the category min)', () => {
-    expect(
-      quote(languages, {
-        type: 'SESSION',
-        durationMinutes: 30,
-        level: 'BEGINNER',
-      }),
-    ).toEqual({
-      suggested: 10,
-      minAllowed: 10,
-      maxAllowed: 12,
-      categoryMin: 10,
-      categoryMax: 200,
-    });
-  });
-
-  it('Programming, 120 min, Expert -> 90, range 72-108', () => {
-    expect(
-      quote(programming, {
-        type: 'SESSION',
-        durationMinutes: 120,
-        level: 'EXPERT',
-      }),
-    ).toMatchObject({
-      suggested: 90,
-      minAllowed: 72,
-      maxAllowed: 108,
-    });
-  });
-
-  it('Logo (Design), Medium -> 90, range 72-108', () => {
-    expect(
-      quote(design, { type: 'DELIVERABLE', complexity: 'MEDIUM' }),
-    ).toMatchObject({
-      suggested: 90,
-      minAllowed: 72,
-      maxAllowed: 108,
-    });
-  });
+describe('quote: SRS 3.4 examples (v1.3)', () => {
+  it.each<[string, PricingInput, number, number, number]>([
+    [
+      'English, 60 min, Beginner',
+      { type: 'SESSION', durationMinutes: 60, level: 'BEGINNER' },
+      80,
+      64,
+      96,
+    ],
+    [
+      'English, 60 min, Intermediate',
+      { type: 'SESSION', durationMinutes: 60, level: 'INTERMEDIATE' },
+      100,
+      80,
+      120,
+    ],
+    [
+      'Programming, 120 min, Expert',
+      { type: 'SESSION', durationMinutes: 120, level: 'EXPERT' },
+      240,
+      192,
+      288,
+    ],
+    [
+      'Logo (Design), Simple',
+      { type: 'DELIVERABLE', complexity: 'SIMPLE' },
+      120,
+      96,
+      144,
+    ],
+    [
+      'Logo (Design), Medium: 156 -> 155',
+      { type: 'DELIVERABLE', complexity: 'MEDIUM' },
+      155,
+      124,
+      186,
+    ],
+    [
+      'Website page (Programming), Complex: 192 -> 190',
+      { type: 'DELIVERABLE', complexity: 'COMPLEX' },
+      190,
+      152,
+      228,
+    ],
+  ])(
+    '%s -> %d, range %d-%d',
+    (_label, input, suggested, minAllowed, maxAllowed) => {
+      expect(quote(category, input, V13)).toEqual({
+        suggested,
+        minAllowed,
+        maxAllowed,
+        categoryMin: 60,
+        categoryMax: 500,
+      });
+    },
+  );
 });
 
 describe('round5', () => {
   it.each([
+    [156, 155],
+    [192, 190],
     [22.5, 25],
     [21, 20],
     [22.4, 20],
@@ -103,15 +93,23 @@ describe('round5', () => {
   ])('%d -> %d', (value, expected) => {
     expect(round5(value)).toBe(expected);
   });
+});
 
-  it('rounds the formula result: Design, 90 min, Intermediate = 46.875 -> 45', () => {
+describe('quote: uses the settings it is given', () => {
+  it('follows a changed multiplier and percent', () => {
+    const changed: PricingSettings = {
+      ...V13,
+      complexityMultipliers: { ...V13.complexityMultipliers, MEDIUM: 2 },
+      adjustPercent: 10,
+    };
+    // 120 x 2 = 240, range ceil(216) - floor(264)
     expect(
-      quote(design, {
-        type: 'SESSION',
-        durationMinutes: 90,
-        level: 'INTERMEDIATE',
-      }).suggested,
-    ).toBe(45);
+      quote(category, { type: 'DELIVERABLE', complexity: 'MEDIUM' }, changed),
+    ).toMatchObject({
+      suggested: 240,
+      minAllowed: 216,
+      maxAllowed: 264,
+    });
   });
 });
 
@@ -124,13 +122,13 @@ describe('quote: clamping', () => {
   };
 
   it('raises a result below minPoints to minPoints', () => {
-    // 0.5 x 20 x 1.0 = 10
+    // 1 x 20 x 1.0 = 20
     expect(
-      quote(narrow, {
-        type: 'SESSION',
-        durationMinutes: 30,
-        level: 'BEGINNER',
-      }),
+      quote(
+        narrow,
+        { type: 'SESSION', durationMinutes: 60, level: 'BEGINNER' },
+        V13,
+      ),
     ).toEqual({
       suggested: 30,
       minAllowed: 30, // ceil(24) is below the min
@@ -141,9 +139,9 @@ describe('quote: clamping', () => {
   });
 
   it('lowers a result above maxPoints to maxPoints', () => {
-    // 40 x 2.5 = 100
+    // 40 x 1.6 = 64 -> 65
     expect(
-      quote(narrow, { type: 'DELIVERABLE', complexity: 'COMPLEX' }),
+      quote(narrow, { type: 'DELIVERABLE', complexity: 'COMPLEX' }, V13),
     ).toEqual({
       suggested: 50,
       minAllowed: 40,
@@ -155,7 +153,7 @@ describe('quote: clamping', () => {
 });
 
 describe('quote: every input gives integers in order', () => {
-  const inputs = [
+  const inputs: PricingInput[] = [
     ...SESSION_DURATIONS.flatMap((durationMinutes) =>
       SESSION_LEVELS.map((level) => ({
         type: 'SESSION' as const,
@@ -168,41 +166,45 @@ describe('quote: every input gives integers in order', () => {
       complexity,
     })),
   ];
+  const categories: PricingFactors[] = [
+    category,
+    { baseRate: 95, basePoints: 210, minPoints: 60, maxPoints: 500 }, // admin raised a category
+    { baseRate: 30, basePoints: 45, minPoints: 40, maxPoints: 120 }, // narrow limits
+  ];
 
-  it.each([languages, programming, design, translation])(
-    'category %o',
-    (category) => {
+  it.each(categories)('category %o, with adjust 20% and 33%', (factors) => {
+    for (const settings of [V13, { ...V13, adjustPercent: 33 }]) {
       for (const input of inputs) {
-        const result = quote(category, input);
+        const result = quote(factors, input, settings);
         for (const value of Object.values(result))
           expect(Number.isInteger(value)).toBe(true);
-        expect(result.minAllowed).toBeGreaterThanOrEqual(category.minPoints);
+        expect(result.minAllowed).toBeGreaterThanOrEqual(factors.minPoints);
         expect(result.minAllowed).toBeLessThanOrEqual(result.suggested);
         expect(result.suggested).toBeLessThanOrEqual(result.maxAllowed);
-        expect(result.maxAllowed).toBeLessThanOrEqual(category.maxPoints);
+        expect(result.maxAllowed).toBeLessThanOrEqual(factors.maxPoints);
       }
-    },
-  );
+    }
+  });
 });
 
 describe('isPriceAllowed', () => {
-  const range = quote(languages, {
-    type: 'SESSION',
-    durationMinutes: 60,
-    level: 'INTERMEDIATE',
-  }); // 20-30
+  const range = quote(
+    category,
+    { type: 'SESSION', durationMinutes: 60, level: 'INTERMEDIATE' },
+    V13,
+  ); // 80-120
 
   it('accepts both edges', () => {
-    expect(isPriceAllowed(20, range)).toBe(true);
-    expect(isPriceAllowed(30, range)).toBe(true);
+    expect(isPriceAllowed(80, range)).toBe(true);
+    expect(isPriceAllowed(120, range)).toBe(true);
   });
 
   it('rejects just outside them', () => {
-    expect(isPriceAllowed(19, range)).toBe(false);
-    expect(isPriceAllowed(31, range)).toBe(false);
+    expect(isPriceAllowed(79, range)).toBe(false);
+    expect(isPriceAllowed(121, range)).toBe(false);
   });
 
   it('rejects a non-integer price inside the range', () => {
-    expect(isPriceAllowed(25.5, range)).toBe(false);
+    expect(isPriceAllowed(100.5, range)).toBe(false);
   });
 });

@@ -32,6 +32,7 @@ import { BookingsService } from './bookings.service.js';
     BookingsJobsService,
     BookingsJobs,
   ],
-  exports: [BookingsService],
+  // Disputes change bookings only through BookingTransitions (status + history + points).
+  exports: [BookingsService, BookingTransitions],
 })
 export class BookingsModule {}

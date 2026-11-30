@@ -3,7 +3,11 @@ import type { User } from '../users/user.entity.js';
 import { toUserSummary, type UserSummary } from '../users/user-summary.js';
 import type { BookingEvent } from './booking-event.entity.js';
 import type { Booking } from './booking.entity.js';
-import { allowedActions, type RuleSettings } from './booking-rules.js';
+import {
+  allowedActions,
+  type RuleDispute,
+  type RuleSettings,
+} from './booking-rules.js';
 import {
   PHONE_VISIBLE_STATUSES,
   type ActorRole,
@@ -160,7 +164,7 @@ function toOtherParty(other: User, status: BookingStatus): OtherPartyResponse {
   };
 }
 
-function toEvent(
+export function toEvent(
   event: BookingEvent & { actor?: User | null },
 ): BookingEventResponse {
   return {
@@ -181,15 +185,16 @@ export function toBookingDetails(
   events: Array<BookingEvent & { actor?: User | null }>,
   now: Date,
   settings: RuleSettings,
+  dispute: (RuleDispute & { id: string }) | null = null,
 ): BookingDetailsResponse {
   const other = role === 'RECEIVER' ? booking.provider : booking.receiver;
   return {
     ...toBookingCore(booking),
     myRole: role,
     otherParty: toOtherParty(other, booking.status),
-    allowedActions: allowedActions(booking, role, now, settings),
-    // Disputes and reviews are not built yet (phase 2 scope).
-    disputeId: null,
+    allowedActions: allowedActions(booking, role, now, settings, dispute),
+    disputeId: dispute?.id ?? null,
+    // Reviews are not built yet.
     myReviewSubmitted: false,
     events: events.map(toEvent),
   };

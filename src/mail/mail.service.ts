@@ -2,6 +2,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.validation.js';
 import {
+  disputeOpenedContent,
+  disputeQueuedContent,
+  disputeResolvedContent,
+  type DisputeReasonCode,
+} from './dispute-mail-templates.js';
+import { MailDates } from './mail-dates.js';
+import {
   bookingAcceptedContent,
   bookingCancelledContent,
   bookingChangesRequestedContent,
@@ -46,12 +53,17 @@ export interface BookingMail extends BookingMailInfo {
 export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly appUrl: string;
+  /** Email dates in MAIL_TIME_ZONE (the API itself stays in UTC). */
+  private readonly dates: MailDates;
 
   constructor(
     private readonly transport: MailTransport,
     config: ConfigService<Env, true>,
   ) {
     this.appUrl = config.get('APP_URL', { infer: true }).replace(/\/$/, '');
+    this.dates = new MailDates(
+      config.get('MAIL_TIME_ZONE', { infer: true }) ?? 'UTC',
+    );
   }
 
   sendVerifyEmail(user: MailRecipient, token: string): Promise<void> {
@@ -109,6 +121,7 @@ export class MailService {
         reason,
         canRequestAt,
         `${this.appUrl}/verification`,
+        this.dates,
       ),
     );
   }
@@ -126,6 +139,7 @@ export class MailService {
         reason,
         canRequestAt,
         `${this.appUrl}/verification`,
+        this.dates,
       ),
     );
   }
@@ -139,7 +153,13 @@ export class MailService {
     const url = `${this.appUrl}/wallet?paymentId=${encodeURIComponent(paymentId)}`;
     return this.deliver(
       user.email,
-      paymentReceiptContent(user.language, user.fullName, receipt, url),
+      paymentReceiptContent(
+        user.language,
+        user.fullName,
+        receipt,
+        url,
+        this.dates,
+      ),
     );
   }
 
@@ -191,6 +211,7 @@ export class MailService {
         providerName,
         dueAt,
         this.bookingUrl(booking),
+        this.dates,
       ),
     );
   }
@@ -251,6 +272,7 @@ export class MailService {
         otherName,
         scheduledAt,
         this.bookingUrl(booking),
+        this.dates,
       ),
     );
   }
@@ -270,6 +292,7 @@ export class MailService {
         providerName,
         autoCompleteAt,
         this.bookingUrl(booking),
+        this.dates,
       ),
     );
   }
@@ -291,6 +314,7 @@ export class MailService {
         note,
         dueAt,
         this.bookingUrl(booking),
+        this.dates,
       ),
     );
   }
@@ -307,6 +331,72 @@ export class MailService {
         to.fullName,
         booking,
         role,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  // --- Disputes (SRS 13.2, DISP-04, DISP-08)
+
+  /** To the provider: open the booking page to respond. */
+  sendDisputeOpened(
+    provider: MailRecipient,
+    booking: BookingMail,
+    receiverName: string,
+    reason: DisputeReasonCode,
+  ): Promise<void> {
+    return this.deliver(
+      provider.email,
+      disputeOpenedContent(
+        provider.language,
+        provider.fullName,
+        booking,
+        receiverName,
+        reason,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  /** To an admin: open the dispute in the admin panel. */
+  sendDisputeQueued(
+    admin: MailRecipient,
+    disputeId: string,
+    booking: BookingMail,
+    names: { receiver: string; provider: string },
+    reason: DisputeReasonCode,
+  ): Promise<void> {
+    return this.deliver(
+      admin.email,
+      disputeQueuedContent(
+        admin.language,
+        admin.fullName,
+        booking,
+        names.receiver,
+        names.provider,
+        reason,
+        `${this.appUrl}/admin/disputes/${encodeURIComponent(disputeId)}`,
+      ),
+    );
+  }
+
+  /** To each side: `points` is what this reader gets (refund or earning). */
+  sendDisputeResolved(
+    to: MailRecipient,
+    booking: BookingMail,
+    role: 'RECEIVER' | 'PROVIDER',
+    points: number,
+    adminNote: string,
+  ): Promise<void> {
+    return this.deliver(
+      to.email,
+      disputeResolvedContent(
+        to.language,
+        to.fullName,
+        booking,
+        role,
+        points,
+        adminNote,
         this.bookingUrl(booking),
       ),
     );

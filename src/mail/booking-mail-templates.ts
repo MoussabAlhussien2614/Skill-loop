@@ -2,6 +2,7 @@
  * Booking emails (SRS 13.2). Each has a button to the booking page (NOTIF-02).
  * Names, titles and notes are user text: renderNotice escapes every line.
  */
+import { MailDates, UTC_DATES } from './mail-dates.js';
 import {
   greet,
   renderNotice,
@@ -14,10 +15,6 @@ export interface BookingMailInfo {
   serviceTitle: string;
   pricePoints: number;
 }
-
-/** "2026-12-02 17:00 UTC": dates are stored and sent in UTC (SRS 16). */
-export const dateTimeUtc = (date: Date) =>
-  `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 const button = (lang: Language) =>
   lang === 'ar' ? 'افتح الحجز' : 'Open booking';
@@ -60,6 +57,7 @@ export function bookingAcceptedContent(
   providerName: string,
   dueAt: Date | null,
   url: string,
+  dates: MailDates = UTC_DATES,
 ): MailContent {
   const lines =
     lang === 'ar'
@@ -74,8 +72,8 @@ export function bookingAcceptedContent(
   if (dueAt) {
     lines.push(
       lang === 'ar'
-        ? `ستستلم العمل بحلول ${dateTimeUtc(dueAt)}.`
-        : `You will receive it by ${dateTimeUtc(dueAt)}.`,
+        ? `ستستلم العمل بحلول ${dates.dateTime(dueAt)}.`
+        : `You will receive it by ${dates.dateTime(dueAt)}.`,
     );
   }
   return renderNotice(lang, {
@@ -172,6 +170,7 @@ export function sessionReminderContent(
   otherName: string,
   scheduledAt: Date,
   url: string,
+  dates: MailDates = UTC_DATES,
 ): MailContent {
   return renderNotice(lang, {
     subject:
@@ -182,11 +181,11 @@ export function sessionReminderContent(
     lines:
       lang === 'ar'
         ? [
-            `جلستك «${booking.serviceTitle}» مع ${otherName} موعدها ${dateTimeUtc(scheduledAt)}.`,
+            `جلستك «${booking.serviceTitle}» مع ${otherName} موعدها ${dates.dateTime(scheduledAt)}.`,
             'يمكنك التواصل عبر WhatsApp من صفحة الحجز.',
           ]
         : [
-            `Your "${booking.serviceTitle}" session with ${otherName} is on ${dateTimeUtc(scheduledAt)}.`,
+            `Your "${booking.serviceTitle}" session with ${otherName} is on ${dates.dateTime(scheduledAt)}.`,
             'You can contact each other on WhatsApp from the booking page.',
           ],
     button: button(lang),
@@ -202,6 +201,7 @@ export function bookingDeliveredContent(
   providerName: string,
   autoCompleteAt: Date,
   url: string,
+  dates: MailDates = UTC_DATES,
 ): MailContent {
   return renderNotice(lang, {
     subject:
@@ -213,11 +213,11 @@ export function bookingDeliveredContent(
       lang === 'ar'
         ? [
             `أشار ${providerName} إلى أن «${booking.serviceTitle}» تم تسليمه.`,
-            `أكّد الاستلام أو أبلغ عن مشكلة قبل ${dateTimeUtc(autoCompleteAt)}، وإلا يكتمل الحجز تلقائياً وتُحوّل النقاط.`,
+            `أكّد الاستلام أو أبلغ عن مشكلة قبل ${dates.dateTime(autoCompleteAt)}، وإلا يكتمل الحجز تلقائياً وتُحوّل النقاط.`,
           ]
         : [
             `${providerName} marked "${booking.serviceTitle}" as delivered.`,
-            `Confirm or report a problem before ${dateTimeUtc(autoCompleteAt)}. After that the booking completes automatically and the points are paid.`,
+            `Confirm or report a problem before ${dates.dateTime(autoCompleteAt)}. After that the booking completes automatically and the points are paid.`,
           ],
     button: button(lang),
     url,
@@ -233,6 +233,7 @@ export function bookingChangesRequestedContent(
   note: string,
   dueAt: Date,
   url: string,
+  dates: MailDates = UTC_DATES,
 ): MailContent {
   return renderNotice(lang, {
     subject:
@@ -245,12 +246,12 @@ export function bookingChangesRequestedContent(
         ? [
             `طلب ${receiverName} تعديلات على «${booking.serviceTitle}»:`,
             note,
-            `سلّم النسخة الجديدة بحلول ${dateTimeUtc(dueAt)}.`,
+            `سلّم النسخة الجديدة بحلول ${dates.dateTime(dueAt)}.`,
           ]
         : [
             `${receiverName} asked for changes on "${booking.serviceTitle}":`,
             note,
-            `Deliver the new version by ${dateTimeUtc(dueAt)}.`,
+            `Deliver the new version by ${dates.dateTime(dueAt)}.`,
           ],
     button: button(lang),
     url,

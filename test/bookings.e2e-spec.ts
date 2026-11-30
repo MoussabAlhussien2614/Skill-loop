@@ -389,7 +389,7 @@ describe('Bookings (real database)', () => {
       expect(delivered).toMatchObject({ status: 'DELIVERED', deliveryNote: null, deliveryLinks: [] });
       const timer = delivered.autoCompleteAt!.getTime() - delivered.deliveredAt!.getTime();
       expect(timer).toBe(72 * HOUR);
-      expect((await bookings.get(samer.id, id)).allowedActions).toEqual(['CONFIRM']);
+      expect((await bookings.get(samer.id, id)).allowedActions).toEqual(['CONFIRM', 'DISPUTE']);
       await vi.waitFor(() => expect(subjects(samer)).toContain('Delivered: IELTS speaking practice'));
     });
 

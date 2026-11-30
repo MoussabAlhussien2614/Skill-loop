@@ -5,3 +5,6 @@ coverage
 *.tsbuildinfo
 docs/
 .env.test
+
+# Uploaded files (LocalStorageService)
+/storage/

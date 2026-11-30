@@ -1,14 +1,9 @@
 /**
  * The points formulas from SRS 3.3 and 3.4. Pure functions: no Nest, no
  * database, so the services module can reuse them when it validates a price.
+ * The global factors come in as an argument (they are settings, SRS 18).
  */
-import {
-  COMPLEXITY_MULTIPLIERS,
-  LEVEL_MULTIPLIERS,
-  PRICE_ADJUSTMENT_PERCENT,
-  type Complexity,
-  type SessionLevel,
-} from './pricing.constants.js';
+import type { Complexity, SessionLevel } from './pricing.constants.js';
 
 /** The category columns the formulas need (a `Category` entity fits). */
 export interface PricingFactors {
@@ -16,6 +11,14 @@ export interface PricingFactors {
   basePoints: number;
   minPoints: number;
   maxPoints: number;
+}
+
+/** The global factors, the same for every category (SRS 3.2, settings `pricing.*`). */
+export interface PricingSettings {
+  levelMultipliers: Record<SessionLevel, number>;
+  complexityMultipliers: Record<Complexity, number>;
+  /** How far the provider may move the suggested price, either way (SRS 3.4). */
+  adjustPercent: number;
 }
 
 export type PricingInput =
@@ -31,7 +34,7 @@ export interface PriceQuote {
   categoryMax: number;
 }
 
-/** Rounds to the nearest multiple of 5 (22.5 -> 25, 21 -> 20). */
+/** Rounds to the nearest multiple of 5 (156 -> 155, 192 -> 190, 22.5 -> 25). */
 export function round5(value: number): number {
   return Math.round(value / 5) * 5;
 }
@@ -43,26 +46,25 @@ function clamp(value: number, min: number, max: number): number {
 export function quote(
   category: PricingFactors,
   input: PricingInput,
+  settings: PricingSettings,
 ): PriceQuote {
   const raw =
     input.type === 'SESSION'
       ? // (minutes / 60) x rate x level, divided last so the multiplication stays exact
         (input.durationMinutes *
           category.baseRate *
-          LEVEL_MULTIPLIERS[input.level]) /
+          settings.levelMultipliers[input.level]) /
         60
-      : category.basePoints * COMPLEXITY_MULTIPLIERS[input.complexity];
+      : category.basePoints * settings.complexityMultipliers[input.complexity];
 
   const suggested = clamp(round5(raw), category.minPoints, category.maxPoints);
 
   // ceil(suggested x 0.8) and floor(suggested x 1.2), computed as integer
   // multiplication then one division, so ceil/floor never see a float like
   // 12.000000000000002 whatever limits the admin sets.
-  const lowest = Math.ceil(
-    (suggested * (100 - PRICE_ADJUSTMENT_PERCENT)) / 100,
-  );
+  const lowest = Math.ceil((suggested * (100 - settings.adjustPercent)) / 100);
   const highest = Math.floor(
-    (suggested * (100 + PRICE_ADJUSTMENT_PERCENT)) / 100,
+    (suggested * (100 + settings.adjustPercent)) / 100,
   );
 
   return {

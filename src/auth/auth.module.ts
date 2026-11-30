@@ -16,6 +16,7 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { PasswordService } from './password.service.js';
 import { EmailTokenService } from './email-token.service.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { EmailTokenService } from './email-token.service.js';
   providers: [
     JwtAuth, RefreshTokenService, AuthTokensService,
     AuthService, PasswordService, EmailTokenService,
+    LoginAttemptsService,
   ],
   exports: [AuthTokensService, RefreshTokenService],
 })

@@ -77,4 +77,6 @@ export const BOOKING_SETTINGS = {
   changeRedeliveryDays: 'booking.change_redelivery_days',
   receiverFreeCancelHours: 'booking.receiver_free_cancel_hours',
   reminderHoursBefore: 'booking.reminder_hours_before',
+  /** REV-03: the `REVIEW` action and POST /bookings/{id}/review both read it. */
+  reviewWindowDays: 'review.window_days',
 } as const;

@@ -6,6 +6,7 @@ import type { Booking } from './booking.entity.js';
 import {
   allowedActions,
   type RuleDispute,
+  type RuleReview,
   type RuleSettings,
 } from './booking-rules.js';
 import {
@@ -186,16 +187,23 @@ export function toBookingDetails(
   now: Date,
   settings: RuleSettings,
   dispute: (RuleDispute & { id: string }) | null = null,
+  review: RuleReview | null = null,
 ): BookingDetailsResponse {
   const other = role === 'RECEIVER' ? booking.provider : booking.receiver;
   return {
     ...toBookingCore(booking),
     myRole: role,
     otherParty: toOtherParty(other, booking.status),
-    allowedActions: allowedActions(booking, role, now, settings, dispute),
+    allowedActions: allowedActions(
+      booking,
+      role,
+      now,
+      settings,
+      dispute,
+      review,
+    ),
     disputeId: dispute?.id ?? null,
-    // Reviews are not built yet.
-    myReviewSubmitted: false,
+    myReviewSubmitted: review?.submitted ?? false,
     events: events.map(toEvent),
   };
 }

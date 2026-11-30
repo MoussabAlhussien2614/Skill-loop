@@ -26,6 +26,7 @@ export interface RuleSettings {
 }
 
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 /** #2, #3: the provider answers a pending booking. */
 export function canAnswer(booking: RuleBooking, role: BookingRole): boolean {
@@ -149,9 +150,49 @@ export function canRespondToDispute(
   );
 }
 
+/** The review facts the rules need about the caller (REV-01, REV-03). */
+export interface RuleReview {
+  /** The caller already reviewed this booking. */
+  submitted: boolean;
+  /** When the booking ended: `completedAt`, or the dispute's `resolvedAt` for RESOLVED. */
+  endedAt: Date | null;
+  /** Setting `review.window_days`. */
+  windowDays: number;
+}
+
+/** REV-01: only a finished booking can be reviewed. */
+export function isReviewable(booking: Pick<RuleBooking, 'status'>): boolean {
+  return booking.status === 'COMPLETED' || booking.status === 'RESOLVED';
+}
+
+/** REV-03: open until `windowDays` after the end, the last instant included. */
+export function reviewWindowOpen(
+  endedAt: Date | null,
+  windowDays: number,
+  now: Date,
+): boolean {
+  return (
+    endedAt !== null && now.getTime() <= endedAt.getTime() + windowDays * DAY_MS
+  );
+}
+
+/** REV-01..03: either side, once, on a finished booking, inside the window. */
+export function canReview(
+  booking: Pick<RuleBooking, 'status'>,
+  review: RuleReview | null,
+  now: Date,
+): boolean {
+  return (
+    review !== null &&
+    isReviewable(booking) &&
+    !review.submitted &&
+    reviewWindowOpen(review.endedAt, review.windowDays, now)
+  );
+}
+
 /**
  * The actions the caller can do now (SRS 9.6, BOOKING-FLOW §6), in the
- * OpenAPI enum order. REVIEW belongs to the reviews module, not built yet.
+ * OpenAPI enum order.
  */
 export function allowedActions(
   booking: RuleBooking,
@@ -159,6 +200,7 @@ export function allowedActions(
   now: Date,
   settings: RuleSettings,
   dispute: RuleDispute | null = null,
+  review: RuleReview | null = null,
 ): BookingAction[] {
   const actions: BookingAction[] = [];
   if (canAnswer(booking, role)) actions.push('ACCEPT', 'DECLINE');
@@ -176,5 +218,6 @@ export function allowedActions(
   if (canRespondToDispute(booking, role, dispute)) {
     actions.push('RESPOND_TO_DISPUTE');
   }
+  if (canReview(booking, review, now)) actions.push('REVIEW');
   return actions;
 }

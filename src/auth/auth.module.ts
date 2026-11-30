@@ -19,6 +19,8 @@ import { EmailTokenService } from './email-token.service.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
 import { MePasswordController } from './me-password.controller.js';
 import { ForgotPasswordLimiter } from './forgot-password.limiter.js';
+import { RateLimiter } from '../common/rate-limiter.js';
+import { AuthCleanupJob } from './auth-cleanup.job.js';
 
 @Module({
   imports: [
@@ -41,7 +43,8 @@ import { ForgotPasswordLimiter } from './forgot-password.limiter.js';
   providers: [
     JwtAuth, RefreshTokenService, AuthTokensService,
     AuthService, PasswordService, EmailTokenService,
-    LoginAttemptsService, ForgotPasswordLimiter,
+    LoginAttemptsService, ForgotPasswordLimiter, RateLimiter,
+    AuthCleanupJob,
   ],
   exports: [AuthTokensService, RefreshTokenService],
 })

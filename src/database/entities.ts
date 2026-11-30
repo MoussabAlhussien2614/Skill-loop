@@ -1,8 +1,10 @@
 import { EmailToken } from '../auth/email-token.entity.js';
 import { RefreshToken } from '../auth/refresh-token.entity.js';
+import { CategorySuggestion } from '../categories/category-suggestion.entity.js';
 import { Category } from '../categories/category.entity.js';
 import { Payment } from '../payments/payment.entity.js';
 import { PointPackage } from '../payments/point-package.entity.js';
+import { Service } from '../services/service.entity.js';
 import { Setting } from '../settings/setting.entity.js';
 import { User } from '../users/user.entity.js';
 import { VerificationRequest } from '../verification/verification-request.entity.js';
@@ -20,4 +22,6 @@ export const entities: Array<new () => object> = [
   VerificationRequest,
   PointPackage,
   Payment,
+  CategorySuggestion,
+  Service,
 ];

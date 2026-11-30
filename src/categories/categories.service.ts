@@ -45,9 +45,18 @@ export class CategoriesService {
   findActiveById(id: string): Promise<Category | null> {
     return this.categories.findOneBy({ id, isActive: true });
   }
+
+  /**
+   * The category whatever its status. For a service edit that keeps a
+   * category the admin deactivated later: its pricing factors still apply.
+   */
+  findById(id: string): Promise<Category | null> {
+    return this.categories.findOneBy({ id });
+  }
 }
 
-function toCategoryResponse(category: Category): CategoryResponse {
+/** The OpenAPI `Category` schema, also used inside service cards. */
+export function toCategoryResponse(category: Category): CategoryResponse {
   return {
     id: category.id,
     nameAr: category.nameAr,

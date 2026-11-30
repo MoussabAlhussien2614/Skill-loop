@@ -19,7 +19,9 @@ describe('envSchema', () => {
   });
 
   it('rejects a JWT_SECRET shorter than 32 bytes', () => {
-    expect(envSchema.safeParse({ DATABASE_URL, JWT_SECRET: 'short' }).success).toBe(false);
+    expect(
+      envSchema.safeParse({ DATABASE_URL, JWT_SECRET: 'short' }).success,
+    ).toBe(false);
   });
 
   it('rejects a missing DATABASE_URL', () => {
@@ -34,5 +36,34 @@ describe('envSchema', () => {
     expect(envSchema.safeParse({ DATABASE_URL: 'not a url' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('envSchema: fake payment gateway (development only)', () => {
+  const fake = {
+    ...valid,
+    PAYMENT_FAKE_GATEWAY: 'true',
+    PAYMENT_WEBHOOK_SECRET: 's'.repeat(16),
+  };
+
+  it('is off by default', () => {
+    expect(envSchema.parse(valid).PAYMENT_FAKE_GATEWAY).toBe(false);
+  });
+
+  it('can be enabled in development with a webhook secret', () => {
+    expect(envSchema.parse(fake).PAYMENT_FAKE_GATEWAY).toBe(true);
+  });
+
+  it('can never be enabled in production', () => {
+    expect(
+      envSchema.safeParse({ ...fake, NODE_ENV: 'production' }).success,
+    ).toBe(false);
+  });
+
+  it('needs a webhook secret', () => {
+    expect(
+      envSchema.safeParse({ ...fake, PAYMENT_WEBHOOK_SECRET: undefined })
+        .success,
+    ).toBe(false);
   });
 });

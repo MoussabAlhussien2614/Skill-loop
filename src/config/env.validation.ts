@@ -1,28 +1,61 @@
 import { z } from 'zod';
 
+/** "true" / "false" from the environment (anything else is an error). */
+const booleanFlag = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((value) => value === 'true');
+
 /**
  * Environment variables the app needs. ConfigModule validates them at startup,
  * so a missing or malformed value stops the app before it serves anything.
  */
-export const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  DATABASE_URL: z.url({
-    protocol: /^postgres(ql)?$/,
-    error: 'DATABASE_URL must be a postgres:// connection URL',
-  }),
-  JWT_SECRET: z.string().refine((v) => Buffer.byteLength(v) >= 32, {
-    error:
-      'JWT_SECRET must be at least 32 bytes (generate one: openssl rand -base64 32)',
-  }),
-  APP_URL: z.url().default('http://localhost:5173'), // frontend base URL, used in email links
-  MAIL_FROM: z.string().default('Mahara bi Mahara <no-reply@localhost>'),
-  MAIL_HOST: z.string().optional(), // empty = log emails to the console
-  MAIL_PORT: z.coerce.number().default(1025),
-  MAIL_USER: z.string().optional(),
-  MAIL_PASSWORD: z.string().optional(),
-});
+export const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    DATABASE_URL: z.url({
+      protocol: /^postgres(ql)?$/,
+      error: 'DATABASE_URL must be a postgres:// connection URL',
+    }),
+    JWT_SECRET: z.string().refine((v) => Buffer.byteLength(v) >= 32, {
+      error:
+        'JWT_SECRET must be at least 32 bytes (generate one: openssl rand -base64 32)',
+    }),
+    APP_URL: z.url().default('http://localhost:5173'), // frontend base URL, used in email links and payment returns
+    MAIL_FROM: z.string().default('Mahara bi Mahara <no-reply@localhost>'),
+    MAIL_HOST: z.string().optional(), // empty = log emails to the console
+    MAIL_PORT: z.coerce.number().default(1025),
+    MAIL_USER: z.string().optional(),
+    MAIL_PASSWORD: z.string().optional(),
+    /** This API's public URL (the fake gateway's checkout page lives here). */
+    API_URL: z.url().default('http://localhost:3000'),
+    /**
+     * Development only: a fake payment gateway with a Pay/Fail page, so the
+     * buying flow can be tried end to end before a real gateway is chosen.
+     */
+    PAYMENT_FAKE_GATEWAY: booleanFlag,
+    /** Secret the gateway signs its webhooks with (PAY-R3). */
+    PAYMENT_WEBHOOK_SECRET: z.string().min(16).optional(),
+  })
+  .superRefine((env, ctx) => {
+    if (env.PAYMENT_FAKE_GATEWAY && env.NODE_ENV === 'production') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMENT_FAKE_GATEWAY'],
+        message: 'The fake payment gateway cannot be enabled in production',
+      });
+    }
+    if (env.PAYMENT_FAKE_GATEWAY && !env.PAYMENT_WEBHOOK_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMENT_WEBHOOK_SECRET'],
+        message:
+          'PAYMENT_WEBHOOK_SECRET is required when PAYMENT_FAKE_GATEWAY=true',
+      });
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;

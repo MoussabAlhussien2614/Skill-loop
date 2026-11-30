@@ -94,3 +94,226 @@ export const resetPasswordContent = (
   name: string,
   url: string,
 ): MailContent => render(lang, COPY.reset[lang], name, url);
+
+// ---------------------------------------------------------------------------
+// Notices: points, verified badge and payments (SRS 13.2, v1.3).
+// Their text includes values (points, an admin's reason), so every line is
+// escaped for the HTML part.
+
+interface Notice {
+  subject: string;
+  greeting: string;
+  lines: string[];
+  button: string;
+  url: string;
+}
+
+function renderNotice(lang: Language, notice: Notice): MailContent {
+  const dir = lang === 'ar' ? 'rtl' : 'ltr';
+  const paragraphs = notice.lines
+    .map((line) => `  <p>${escapeHtml(line)}</p>`)
+    .join('\n');
+  return {
+    subject: notice.subject,
+    text: `${notice.greeting}\n\n${notice.lines.join('\n')}\n\n${notice.url}`,
+    html: `<div dir="${dir}" style="font-family:Arial,sans-serif;max-width:480px;margin:auto">
+  <h2>${escapeHtml(notice.greeting)}</h2>
+${paragraphs}
+  <p><a href="${escapeHtml(notice.url)}" style="display:inline-block;padding:12px 24px;background:#0f766e;color:#fff;border-radius:8px;text-decoration:none">${escapeHtml(notice.button)}</a></p>
+</div>`,
+  };
+}
+
+const greet = (lang: Language, name: string) =>
+  lang === 'ar' ? `أهلاً ${name}` : `Hi ${name}`;
+
+/** "2026-12-06" (UTC): the same day for every reader. */
+const day = (date: Date) => date.toISOString().slice(0, 10);
+
+/** 2000 + "USD" -> "20.00 USD". */
+export const money = (cents: number, currency: string) =>
+  `${(cents / 100).toFixed(2)} ${currency}`;
+
+/** You received gift points for your first service (SRS 3.8). */
+export function firstServicePointsContent(
+  lang: Language,
+  name: string,
+  points: number,
+  url: string,
+): MailContent {
+  return renderNotice(lang, {
+    subject:
+      lang === 'ar'
+        ? `حصلت على ${points} نقطة هدية`
+        : `You received ${points} gift points`,
+    greeting: greet(lang, name),
+    lines:
+      lang === 'ar'
+        ? [`شكراً لنشر أول خدمة لك. أضفنا ${points} نقطة هدية إلى محفظتك.`]
+        : [
+            `Thanks for publishing your first service. We added ${points} gift points to your wallet.`,
+          ],
+    button: lang === 'ar' ? 'افتح المحفظة' : 'Open wallet',
+    url,
+  });
+}
+
+/** Verified badge approved, with the bonus when it was the first approval (SRS 5.8, VER-09). */
+export function badgeApprovedContent(
+  lang: Language,
+  name: string,
+  bonusPoints: number,
+  url: string,
+): MailContent {
+  const lines =
+    lang === 'ar'
+      ? ['تهانينا! حسابك الآن يحمل شارة التوثيق، وتظهر بجانب اسمك في كل مكان.']
+      : [
+          'Congratulations! Your account now has the verified badge, shown next to your name everywhere.',
+        ];
+  if (bonusPoints > 0) {
+    lines.push(
+      lang === 'ar'
+        ? `أضفنا ${bonusPoints} نقطة هدية إلى محفظتك.`
+        : `We added ${bonusPoints} gift points to your wallet.`,
+    );
+  }
+  return renderNotice(lang, {
+    subject:
+      lang === 'ar' ? 'حصلت على شارة التوثيق' : 'You have the verified badge',
+    greeting: greet(lang, name),
+    lines,
+    button: lang === 'ar' ? 'افتح ملفك' : 'Open your profile',
+    url,
+  });
+}
+
+/** Verified badge request rejected, with the reason and when to try again (VER-06, VER-09). */
+export function badgeRejectedContent(
+  lang: Language,
+  name: string,
+  reason: string,
+  canRequestAt: Date,
+  url: string,
+): MailContent {
+  return renderNotice(lang, {
+    subject:
+      lang === 'ar'
+        ? 'لم نقبل طلب شارة التوثيق'
+        : 'Your verified badge request was not approved',
+    greeting: greet(lang, name),
+    lines:
+      lang === 'ar'
+        ? [
+            `السبب: ${reason}`,
+            `يمكنك إرسال طلب جديد بتاريخ ${day(canRequestAt)}.`,
+          ]
+        : [
+            `Reason: ${reason}`,
+            `You can send a new request on ${day(canRequestAt)}.`,
+          ],
+    button: lang === 'ar' ? 'شارة التوثيق' : 'Verified badge',
+    url,
+  });
+}
+
+/** Verified badge removed by an admin, with the reason; no points are taken back (VER-07, VER-09). */
+export function badgeRemovedContent(
+  lang: Language,
+  name: string,
+  reason: string,
+  canRequestAt: Date,
+  url: string,
+): MailContent {
+  return renderNotice(lang, {
+    subject:
+      lang === 'ar'
+        ? 'أزلنا شارة التوثيق من حسابك'
+        : 'Your verified badge was removed',
+    greeting: greet(lang, name),
+    lines:
+      lang === 'ar'
+        ? [
+            `السبب: ${reason}`,
+            `يمكنك إرسال طلب جديد بتاريخ ${day(canRequestAt)}.`,
+          ]
+        : [
+            `Reason: ${reason}`,
+            `You can send a new request on ${day(canRequestAt)}.`,
+          ],
+    button: lang === 'ar' ? 'شارة التوثيق' : 'Verified badge',
+    url,
+  });
+}
+
+export interface ReceiptDetails {
+  packageName: string;
+  points: number;
+  priceCents: number;
+  currency: string;
+  paidAt: Date;
+  reference: string | null;
+}
+
+/** Payment receipt: points added (PAY-13). */
+export function paymentReceiptContent(
+  lang: Language,
+  name: string,
+  receipt: ReceiptDetails,
+  url: string,
+): MailContent {
+  const amount = money(receipt.priceCents, receipt.currency);
+  const reference = receipt.reference ?? '-';
+  return renderNotice(lang, {
+    subject:
+      lang === 'ar'
+        ? `إيصال الدفع: أضفنا ${receipt.points} نقطة`
+        : `Payment receipt: ${receipt.points} points added`,
+    greeting: greet(lang, name),
+    lines:
+      lang === 'ar'
+        ? [
+            `الباقة: ${receipt.packageName}`,
+            `النقاط: ${receipt.points}`,
+            `المبلغ: ${amount}`,
+            `التاريخ: ${day(receipt.paidAt)}`,
+            `رقم العملية: ${reference}`,
+            'النقاط المشتراة لا تُسترد ولا تُحوَّل إلى مال.',
+          ]
+        : [
+            `Package: ${receipt.packageName}`,
+            `Points: ${receipt.points}`,
+            `Amount: ${amount}`,
+            `Date: ${day(receipt.paidAt)}`,
+            `Payment reference: ${reference}`,
+            'Bought points cannot be refunded or turned into money.',
+          ],
+    button: lang === 'ar' ? 'افتح المحفظة' : 'Open wallet',
+    url,
+  });
+}
+
+/** Payment failed (SRS 13.2). */
+export function paymentFailedContent(
+  lang: Language,
+  name: string,
+  reason: string,
+  url: string,
+): MailContent {
+  return renderNotice(lang, {
+    subject:
+      lang === 'ar'
+        ? 'لم تكتمل عملية الدفع'
+        : 'Your payment did not go through',
+    greeting: greet(lang, name),
+    lines:
+      lang === 'ar'
+        ? ['لم نستلم المبلغ، ولم نضف أي نقاط.', `السبب: ${reason}`]
+        : [
+            'We did not receive the money and no points were added.',
+            `Reason: ${reason}`,
+          ],
+    button: lang === 'ar' ? 'حاول مرة أخرى' : 'Try again',
+    url,
+  });
+}

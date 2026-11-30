@@ -436,7 +436,7 @@ describe('Bookings (real database)', () => {
 
       const done = await bookings.confirm(samer.id, id);
 
-      expect(done).toMatchObject({ status: 'COMPLETED', allowedActions: [], otherParty: { phone: null } });
+      expect(done).toMatchObject({ status: 'COMPLETED', allowedActions: ['REVIEW'], myReviewSubmitted: false, otherParty: { phone: null } });
       expect(done.events.map((e) => e.action)).toEqual(['CREATED', 'ACCEPTED', 'DELIVERED', 'CONFIRMED']);
       expect(await balance(samer)).toEqual([50, 0]);
       expect(await balance(reem)).toEqual([100, 0]);

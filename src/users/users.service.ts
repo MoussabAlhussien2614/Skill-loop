@@ -24,6 +24,14 @@ export class UsersService {
     await manager.increment(User, { id: userId }, 'completedBookingsCount', 1);
   }
 
+  /**
+   * The member's rating from their visible reviews (SRS 11, REV-05, REV-06), in
+   * the caller's transaction. Called by reviews, which computes the values.
+   */
+  async updateRating(manager: EntityManager, userId: string, ratingAvg: number, ratingCount: number): Promise<void> {
+    await manager.update(User, { id: userId }, { ratingAvg, ratingCount });
+  }
+
   findByEmailWithPassword(email: string): Promise<User | null> {
     return this.users
       .createQueryBuilder('user')

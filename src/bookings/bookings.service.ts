@@ -8,6 +8,7 @@ import { SettingsService } from '../settings/settings.service.js';
 import { User } from '../users/user.entity.js';
 import { assertVerifiedMember } from '../users/verified-member.js';
 import { Dispute } from '../disputes/dispute.entity.js';
+import { Review } from '../reviews/review.entity.js';
 import { BookingEvent } from './booking-event.entity.js';
 import { Booking } from './booking.entity.js';
 import {
@@ -422,6 +423,24 @@ export class BookingsService {
     });
   }
 
+  /**
+   * When a finished booking ended, for the review window (REV-03):
+   * `completedAt`, or the dispute's `resolvedAt` for RESOLVED (the booking has
+   * no resolve column). Null while the booking is not finished.
+   */
+  async endedAt(
+    booking: Pick<Booking, 'id' | 'status' | 'completedAt'>,
+    manager: EntityManager = this.dataSource.manager,
+  ): Promise<Date | null> {
+    if (booking.status !== 'RESOLVED') return endOf(booking, null);
+    // Read-only, like `details` (the exception in HANDOFF).
+    const dispute = await manager.getRepository(Dispute).findOne({
+      select: { id: true, resolvedAt: true },
+      where: { bookingId: booking.id },
+    });
+    return endOf(booking, dispute?.resolvedAt ?? null);
+  }
+
   /** The settings `allowedActions` and the action checks read (SRS 18). */
   async ruleSettings(manager?: EntityManager): Promise<RuleSettings> {
     const [receiverFreeCancelHours, maxChangeRequests] = await Promise.all([
@@ -475,20 +494,27 @@ export class BookingsService {
     const role = roleOf(booking, userId);
     if (!role) throw forbidden();
 
-    const [events, rules, dispute] = await Promise.all([
-      this.dataSource.getRepository(BookingEvent).find({
-        where: { bookingId },
-        relations: { actor: true },
-        order: { createdAt: 'ASC', id: 'ASC' },
-      }),
-      this.ruleSettings(),
-      // The one exception to "one module owns each table" (see HANDOFF):
-      // a read-only look at the dispute, so bookings never imports disputes.
-      this.dataSource.getRepository(Dispute).findOne({
-        select: { id: true, providerRespondedAt: true },
-        where: { bookingId },
-      }),
-    ]);
+    const [events, rules, dispute, reviewed, reviewWindowDays] =
+      await Promise.all([
+        this.dataSource.getRepository(BookingEvent).find({
+          where: { bookingId },
+          relations: { actor: true },
+          order: { createdAt: 'ASC', id: 'ASC' },
+        }),
+        this.ruleSettings(),
+        // The read-only exception to "one module owns each table" (see
+        // HANDOFF): a look at the dispute and at the caller's review, so
+        // bookings never imports the disputes or reviews modules.
+        this.dataSource.getRepository(Dispute).findOne({
+          select: { id: true, providerRespondedAt: true, resolvedAt: true },
+          where: { bookingId },
+        }),
+        this.dataSource
+          .getRepository(Review)
+          .existsBy({ bookingId, reviewerId: userId }),
+        this.settings.getNumber(BOOKING_SETTINGS.reviewWindowDays),
+      ]);
+    const endedAt = endOf(booking, dispute?.resolvedAt ?? null);
     return toBookingDetails(
       booking,
       role,
@@ -498,8 +524,19 @@ export class BookingsService {
       dispute
         ? { id: dispute.id, responded: dispute.providerRespondedAt !== null }
         : null,
+      { submitted: reviewed, endedAt, windowDays: reviewWindowDays },
     );
   }
+}
+
+/** REV-03: COMPLETED ends at `completedAt`, RESOLVED at the dispute's `resolvedAt`. */
+function endOf(
+  booking: Pick<Booking, 'status' | 'completedAt'>,
+  disputeResolvedAt: Date | null,
+): Date | null {
+  if (booking.status === 'COMPLETED') return booking.completedAt;
+  if (booking.status === 'RESOLVED') return disputeResolvedAt;
+  return null;
 }
 
 /** A malformed id is simply not found (no 500 from PostgreSQL's uuid parser). */

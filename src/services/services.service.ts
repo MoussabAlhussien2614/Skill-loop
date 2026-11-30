@@ -284,6 +284,20 @@ export class ServicesService {
     await manager.increment(Service, { id: serviceId }, 'completedCount', 1);
   }
 
+  /** The service rating from its receivers' visible reviews (SRV-09, REV-05), in the caller's transaction. */
+  async updateRating(
+    manager: EntityManager,
+    serviceId: string,
+    ratingAvg: number,
+    ratingCount: number,
+  ): Promise<void> {
+    await manager.update(
+      Service,
+      { id: serviceId },
+      { ratingAvg, ratingCount },
+    );
+  }
+
   /** GET /me/services: every status, newest first. */
   async listMine(
     userId: string,

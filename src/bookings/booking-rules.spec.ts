@@ -2,6 +2,8 @@ import {
   allowedActions,
   canCancel,
   canDeliver,
+  canReview,
+  reviewWindowOpen,
   type RuleBooking,
   type RuleSettings,
 } from './booking-rules.js';
@@ -230,5 +232,60 @@ describe('dispute actions (9.3 #12, #13; DISP-01, DISP-04)', () => {
         open,
       ),
     ).toEqual([]);
+  });
+});
+
+describe('REVIEW (REV-01..03)', () => {
+  const DAY = 24 * HOUR;
+  const review = (endedAt: Date | null, submitted = false) => ({
+    submitted,
+    endedAt,
+    windowDays: 14,
+  });
+  const reviewActions = (
+    booking: RuleBooking,
+    role: 'RECEIVER' | 'PROVIDER',
+    facts: ReturnType<typeof review> | null,
+  ) => allowedActions(booking, role, NOW, SETTINGS, null, facts);
+
+  it('COMPLETED or RESOLVED: either side, until they review', () => {
+    for (const status of ['COMPLETED', 'RESOLVED'] as const) {
+      const done = session({ status });
+      expect(reviewActions(done, 'RECEIVER', review(at(-1)))).toEqual([
+        'REVIEW',
+      ]);
+      expect(reviewActions(done, 'PROVIDER', review(at(-1)))).toEqual([
+        'REVIEW',
+      ]);
+      expect(reviewActions(done, 'RECEIVER', review(at(-1), true))).toEqual([]);
+    }
+  });
+
+  it('the window includes its last instant and closes right after', () => {
+    const done = session({ status: 'COMPLETED' });
+    const lastInstant = new Date(NOW.getTime() - 14 * DAY);
+    expect(reviewActions(done, 'RECEIVER', review(lastInstant))).toEqual([
+      'REVIEW',
+    ]);
+    expect(
+      reviewActions(
+        done,
+        'RECEIVER',
+        review(new Date(lastInstant.getTime() - 1)),
+      ),
+    ).toEqual([]);
+    expect(reviewWindowOpen(new Date(lastInstant.getTime() - 1), 14, NOW)).toBe(
+      false,
+    );
+  });
+
+  it('never before the booking is finished, without an end time, or without review facts', () => {
+    for (const status of ['DELIVERED', 'DISPUTED', 'CANCELLED'] as const) {
+      expect(canReview(session({ status }), review(at(-1)), NOW)).toBe(false);
+    }
+    expect(canReview(session({ status: 'COMPLETED' }), review(null), NOW)).toBe(
+      false,
+    );
+    expect(canReview(session({ status: 'COMPLETED' }), null, NOW)).toBe(false);
   });
 });

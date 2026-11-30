@@ -171,7 +171,7 @@ export class Service {
   })
   archiver?: Relation<User>;
 
-  /** From reviews (not built yet): 0 until then. */
+  /** From receivers' visible reviews (REV-05), recalculated by reviews. */
   @Column({
     name: 'rating_avg',
     type: 'decimal',

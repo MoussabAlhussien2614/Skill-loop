@@ -7,6 +7,7 @@ import { Category } from '../categories/category.entity.js';
 import { Dispute } from '../disputes/dispute.entity.js';
 import { Payment } from '../payments/payment.entity.js';
 import { PointPackage } from '../payments/point-package.entity.js';
+import { Review } from '../reviews/review.entity.js';
 import { Service } from '../services/service.entity.js';
 import { Setting } from '../settings/setting.entity.js';
 import { User } from '../users/user.entity.js';
@@ -30,4 +31,5 @@ export const entities: Array<new () => object> = [
   Booking,
   BookingEvent,
   Dispute,
+  Review,
 ];

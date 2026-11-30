@@ -10,14 +10,9 @@ function run(exception: unknown) {
   const setHeader = vi.fn();
   const json = vi.fn();
   const status = vi.fn().mockReturnValue({ json });
-  const res = { status, setHeader };
-  const host = { switchToHttp: () => ({ getResponse: () => res }) };
+  const host = { switchToHttp: () => ({ getResponse: () => ({ status, setHeader }) }) };
   new HttpErrorFilter().catch(exception, host as never);
-  return {
-    status: status.mock.calls[0][0] as number,
-    body: json.mock.calls[0][0] as unknown,
-    setHeader,
-  };
+  return { status: status.mock.calls[0][0] as number, body: json.mock.calls[0][0] as unknown };
 }
 
 describe('HttpErrorFilter', () => {

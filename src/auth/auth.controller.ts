@@ -13,10 +13,11 @@ export class AuthController {
   @Post('register') // 201
   register(
     @Body({ schema: authSchemas.registerSchema }) body: authSchemas.RegisterInput,
+    @Ip() ip: string,
     @Headers('accept-language') acceptLanguage: string | undefined,
     @Headers('user-agent') userAgent: string | undefined,
   ) {
-    return this.auth.register(body, resolveLanguage(acceptLanguage), userAgent ?? null);
+    return this.auth.register(body, ip, resolveLanguage(acceptLanguage), userAgent ?? null);
   }
 
   @Public()

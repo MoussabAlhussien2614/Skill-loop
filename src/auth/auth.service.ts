@@ -15,6 +15,7 @@ import { PasswordService } from './password.service.js';
 import { RefreshTokenService } from './refresh-token.service.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
 import { ForgotPasswordLimiter } from './forgot-password.limiter.js';
+import { RateLimiter } from '../common/rate-limiter.js';
 
 @Injectable()
 export class AuthService {
@@ -30,10 +31,12 @@ export class AuthService {
     private readonly refreshTokens: RefreshTokenService,
     private readonly attempts: LoginAttemptsService,
     private readonly recoveryLimiter: ForgotPasswordLimiter,
+    private readonly limiter: RateLimiter,
   ) { }
 
   /** AUTH-01, AUTH-02: create the account, send the verification email, log the member in. */
-  async register(input: RegisterInput, language: Language, userAgent: string | null) {
+  async register(input: RegisterInput, ip: string, language: Language, userAgent: string | null) {
+    this.limiter.hit('register', ip, 10, 60 * 60 * 1000);
     await this.assertAvailable(input.email, input.phone);
     const passwordHash = await this.passwords.hash(input.password);
     const { userId, verifyToken } = await this.createAccount(input, passwordHash, language);
@@ -146,7 +149,7 @@ export class AuthService {
     await this.refreshTokens.revoke(rawToken, userId);
   }
 
-    /** AUTH-11, AUTH-14: always succeeds from the caller's point of view. */
+  /** AUTH-11, AUTH-14: always succeeds from the caller's point of view. */
   async forgotPassword(email: string, ip: string): Promise<void> {
     this.recoveryLimiter.hit(email, ip);
 

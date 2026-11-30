@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { User } from './user.entity.js';
 
 @Injectable()
@@ -14,6 +14,14 @@ export class UsersService {
       .addSelect('user.passwordHash')
       .where('user.id = :id', { id })
       .getOne();
+  }
+
+  /**
+   * +1 completed booking for the provider (SRS 5.5), in the caller's
+   * transaction. Called by bookings on completion (confirm or auto-complete).
+   */
+  async incrementCompletedBookings(manager: EntityManager, userId: string): Promise<void> {
+    await manager.increment(User, { id: userId }, 'completedBookingsCount', 1);
   }
 
   findByEmailWithPassword(email: string): Promise<User | null> {

@@ -263,6 +263,27 @@ export class ServicesService {
     return toService(service);
   }
 
+  /**
+   * The service with its provider, whatever its status, for bookings: they
+   * decide which error a missing or unavailable service is (9.3 #1).
+   */
+  findForBooking(
+    serviceId: string,
+  ): Promise<(Service & Required<Pick<Service, 'provider'>>) | null> {
+    return this.dataSource.getRepository(Service).findOne({
+      where: { id: serviceId },
+      relations: { provider: true },
+    }) as Promise<(Service & Required<Pick<Service, 'provider'>>) | null>;
+  }
+
+  /** +1 completed booking (SRV-09), in the caller's transaction. */
+  async incrementCompleted(
+    manager: EntityManager,
+    serviceId: string,
+  ): Promise<void> {
+    await manager.increment(Service, { id: serviceId }, 'completedCount', 1);
+  }
+
   /** GET /me/services: every status, newest first. */
   async listMine(
     userId: string,

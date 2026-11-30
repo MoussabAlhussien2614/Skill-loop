@@ -15,6 +15,7 @@ export type RuleBooking = Pick<
   | 'dueAt'
   | 'acceptedAt'
   | 'deliveredAt'
+  | 'autoCompleteAt'
   | 'changeRequestsCount'
 >;
 
@@ -110,15 +111,54 @@ export function changeRequestsLeft(
 }
 
 /**
+ * #12, #13 (DISP-01): the receiver disputes a delivered booking before its
+ * auto-complete time, or an accepted one whose agreed date (session) or due
+ * date (deliverable) has passed.
+ */
+export function canDispute(
+  booking: RuleBooking,
+  role: BookingRole,
+  now: Date,
+): boolean {
+  if (role !== 'RECEIVER') return false;
+  if (booking.status === 'DELIVERED') {
+    return booking.autoCompleteAt !== null && booking.autoCompleteAt > now;
+  }
+  if (booking.status !== 'ACCEPTED') return false;
+  return booking.serviceType === 'SESSION'
+    ? booking.scheduledAt !== null && booking.scheduledAt <= now
+    : booking.dueAt !== null && booking.dueAt < now;
+}
+
+/** The dispute facts the rules need: whether the provider already answered (DISP-04). */
+export interface RuleDispute {
+  responded: boolean;
+}
+
+/** DISP-04: the provider answers an open dispute once. */
+export function canRespondToDispute(
+  booking: Pick<RuleBooking, 'status'>,
+  role: BookingRole,
+  dispute: RuleDispute | null,
+): boolean {
+  return (
+    role === 'PROVIDER' &&
+    booking.status === 'DISPUTED' &&
+    dispute !== null &&
+    !dispute.responded
+  );
+}
+
+/**
  * The actions the caller can do now (SRS 9.6, BOOKING-FLOW §6), in the
- * OpenAPI enum order. DISPUTE, RESPOND_TO_DISPUTE and REVIEW belong to the
- * disputes and reviews modules, not built yet, so they are never returned.
+ * OpenAPI enum order. REVIEW belongs to the reviews module, not built yet.
  */
 export function allowedActions(
   booking: RuleBooking,
   role: BookingRole,
   now: Date,
   settings: RuleSettings,
+  dispute: RuleDispute | null = null,
 ): BookingAction[] {
   const actions: BookingAction[] = [];
   if (canAnswer(booking, role)) actions.push('ACCEPT', 'DECLINE');
@@ -131,6 +171,10 @@ export function allowedActions(
     changeRequestsLeft(booking, settings)
   ) {
     actions.push('REQUEST_CHANGES');
+  }
+  if (canDispute(booking, role, now)) actions.push('DISPUTE');
+  if (canRespondToDispute(booking, role, dispute)) {
+    actions.push('RESPOND_TO_DISPUTE');
   }
   return actions;
 }

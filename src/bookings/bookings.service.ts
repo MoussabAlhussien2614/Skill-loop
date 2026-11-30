@@ -7,6 +7,7 @@ import { ServicesService } from '../services/services.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { User } from '../users/user.entity.js';
 import { assertVerifiedMember } from '../users/verified-member.js';
+import { Dispute } from '../disputes/dispute.entity.js';
 import { BookingEvent } from './booking-event.entity.js';
 import { Booking } from './booking.entity.js';
 import {
@@ -389,6 +390,38 @@ export class BookingsService {
     });
   }
 
+  /** A booking with both sides, for other modules (disputes) that read it. Null when missing. */
+  findWithSides(bookingId: string): Promise<BookingWithSides | null> {
+    if (!z.uuid().safeParse(bookingId).success) return Promise.resolve(null);
+    return this.dataSource.getRepository(Booking).findOne({
+      where: { id: bookingId },
+      relations: { receiver: true, provider: true },
+    }) as Promise<BookingWithSides | null>;
+  }
+
+  /** Several bookings with both sides in one query (for admin lists). */
+  findManyWithSides(
+    bookingIds: readonly string[],
+  ): Promise<BookingWithSides[]> {
+    if (bookingIds.length === 0) return Promise.resolve([]);
+    return this.dataSource.getRepository(Booking).find({
+      where: { id: In([...bookingIds]) },
+      relations: { receiver: true, provider: true },
+    }) as Promise<BookingWithSides[]>;
+  }
+
+  /** The history of the given bookings, oldest first, with each actor (BOOK-15). */
+  history(
+    bookingIds: readonly string[],
+  ): Promise<Array<BookingEvent & { actor?: User | null }>> {
+    if (bookingIds.length === 0) return Promise.resolve([]);
+    return this.dataSource.getRepository(BookingEvent).find({
+      where: { bookingId: In([...bookingIds]) },
+      relations: { actor: true },
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+  }
+
   /** The settings `allowedActions` and the action checks read (SRS 18). */
   async ruleSettings(manager?: EntityManager): Promise<RuleSettings> {
     const [receiverFreeCancelHours, maxChangeRequests] = await Promise.all([
@@ -442,15 +475,30 @@ export class BookingsService {
     const role = roleOf(booking, userId);
     if (!role) throw forbidden();
 
-    const [events, rules] = await Promise.all([
+    const [events, rules, dispute] = await Promise.all([
       this.dataSource.getRepository(BookingEvent).find({
         where: { bookingId },
         relations: { actor: true },
         order: { createdAt: 'ASC', id: 'ASC' },
       }),
       this.ruleSettings(),
+      // The one exception to "one module owns each table" (see HANDOFF):
+      // a read-only look at the dispute, so bookings never imports disputes.
+      this.dataSource.getRepository(Dispute).findOne({
+        select: { id: true, providerRespondedAt: true },
+        where: { bookingId },
+      }),
     ]);
-    return toBookingDetails(booking, role, events, new Date(), rules);
+    return toBookingDetails(
+      booking,
+      role,
+      events,
+      new Date(),
+      rules,
+      dispute
+        ? { id: dispute.id, responded: dispute.providerRespondedAt !== null }
+        : null,
+    );
   }
 }
 

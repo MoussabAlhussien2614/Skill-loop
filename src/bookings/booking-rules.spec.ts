@@ -22,6 +22,7 @@ const session = (overrides: Partial<RuleBooking> = {}): RuleBooking => ({
   dueAt: null,
   acceptedAt: null,
   deliveredAt: null,
+  autoCompleteAt: null,
   changeRequestsCount: 0,
   ...overrides,
 });
@@ -58,8 +59,8 @@ describe('allowedActions (SRS 9.6, BOOKING-FLOW §6)', () => {
       ]);
     });
 
-    it('agreed date passed: receiver can no longer cancel (dispute comes later), provider can deliver', () => {
-      expect(actions(accepted(at(-1)), 'RECEIVER')).toEqual([]);
+    it('agreed date passed: receiver can no longer cancel but can dispute, provider can deliver', () => {
+      expect(actions(accepted(at(-1)), 'RECEIVER')).toEqual(['DISPUTE']);
       expect(actions(accepted(at(-1)), 'PROVIDER')).toEqual([
         'CANCEL',
         'SET_SCHEDULE',
@@ -88,16 +89,16 @@ describe('allowedActions (SRS 9.6, BOOKING-FLOW §6)', () => {
       expect(actions(booking, 'RECEIVER')).toEqual([]);
     });
 
-    it('due date passed and never delivered: receiver can cancel', () => {
+    it('due date passed and never delivered: receiver can cancel or dispute', () => {
       const booking = deliverable({
         status: 'ACCEPTED',
         acceptedAt: at(-100),
         dueAt: at(-1),
       });
-      expect(actions(booking, 'RECEIVER')).toEqual(['CANCEL']);
+      expect(actions(booking, 'RECEIVER')).toEqual(['CANCEL', 'DISPUTE']);
     });
 
-    it('delivered once (back after a change request): receiver cannot cancel even when late', () => {
+    it('delivered once (back after a change request): receiver cannot cancel when late, only dispute', () => {
       const booking = deliverable({
         status: 'ACCEPTED',
         acceptedAt: at(-100),
@@ -105,7 +106,7 @@ describe('allowedActions (SRS 9.6, BOOKING-FLOW §6)', () => {
         deliveredAt: at(-80),
         changeRequestsCount: 1,
       });
-      expect(actions(booking, 'RECEIVER')).toEqual([]);
+      expect(actions(booking, 'RECEIVER')).toEqual(['DISPUTE']);
     });
   });
 
@@ -162,5 +163,72 @@ describe('time edges', () => {
     expect(
       canCancel(booking, 'RECEIVER', NOW, { receiverFreeCancelHours: 48 }),
     ).toBe(true);
+  });
+});
+
+describe('dispute actions (9.3 #12, #13; DISP-01, DISP-04)', () => {
+  it('DELIVERED: the receiver can dispute until the auto-complete time, never after', () => {
+    const delivered = (autoCompleteAt: Date) =>
+      deliverable({ status: 'DELIVERED', deliveredAt: at(-1), autoCompleteAt });
+    expect(actions(delivered(at(70)), 'RECEIVER')).toEqual([
+      'CONFIRM',
+      'REQUEST_CHANGES',
+      'DISPUTE',
+    ]);
+    expect(actions(delivered(at(-1)), 'RECEIVER')).toEqual([
+      'CONFIRM',
+      'REQUEST_CHANGES',
+    ]);
+    expect(actions(delivered(at(70)), 'PROVIDER')).toEqual([]);
+  });
+
+  it('ACCEPTED session: dispute once the agreed date has passed (none without a date)', () => {
+    expect(
+      actions(session({ status: 'ACCEPTED', scheduledAt: at(-1) }), 'RECEIVER'),
+    ).toEqual(['DISPUTE']);
+    expect(
+      actions(session({ status: 'ACCEPTED', scheduledAt: at(1) }), 'RECEIVER'),
+    ).toEqual(['CANCEL']);
+    expect(
+      actions(session({ status: 'ACCEPTED', scheduledAt: null }), 'RECEIVER'),
+    ).toEqual(['CANCEL']);
+  });
+
+  it('ACCEPTED deliverable: dispute once the due date has passed', () => {
+    const late = deliverable({
+      status: 'ACCEPTED',
+      acceptedAt: at(-100),
+      dueAt: at(-1),
+    });
+    expect(actions(late, 'RECEIVER')).toEqual(['CANCEL', 'DISPUTE']);
+    const onTime = deliverable({
+      status: 'ACCEPTED',
+      acceptedAt: at(-30),
+      dueAt: at(10),
+    });
+    expect(actions(onTime, 'RECEIVER')).toEqual([]);
+  });
+
+  it('DISPUTED: the provider can respond once; the receiver waits', () => {
+    const disputed = session({ status: 'DISPUTED' });
+    const open = { responded: false };
+    expect(allowedActions(disputed, 'PROVIDER', NOW, SETTINGS, open)).toEqual([
+      'RESPOND_TO_DISPUTE',
+    ]);
+    expect(
+      allowedActions(disputed, 'PROVIDER', NOW, SETTINGS, { responded: true }),
+    ).toEqual([]);
+    expect(allowedActions(disputed, 'RECEIVER', NOW, SETTINGS, open)).toEqual(
+      [],
+    );
+    expect(
+      allowedActions(
+        session({ status: 'RESOLVED' }),
+        'PROVIDER',
+        NOW,
+        SETTINGS,
+        open,
+      ),
+    ).toEqual([]);
   });
 });

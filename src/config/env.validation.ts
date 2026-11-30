@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidTimeZone } from '../mail/mail-dates.js';
 
 /** "true" / "false" from the environment (anything else is an error). */
 const booleanFlag = z
@@ -30,6 +31,10 @@ export const envSchema = z
     MAIL_PORT: z.coerce.number().default(1025),
     MAIL_USER: z.string().optional(),
     MAIL_PASSWORD: z.string().optional(),
+    /** IANA zone for dates written in emails, e.g. Asia/Amman. The API stays in UTC. */
+    MAIL_TIME_ZONE: z.string().default('UTC').refine(isValidTimeZone, {
+      error: 'MAIL_TIME_ZONE must be an IANA time zone, e.g. UTC or Asia/Amman',
+    }),
     /** This API's public URL (the fake gateway's checkout page lives here). */
     API_URL: z.url().default('http://localhost:3000'),
     /**
@@ -39,6 +44,16 @@ export const envSchema = z
     PAYMENT_FAKE_GATEWAY: booleanFlag,
     /** Secret the gateway signs its webhooks with (PAY-R3). */
     PAYMENT_WEBHOOK_SECRET: z.string().min(16).optional(),
+    /** Private folder for uploaded files (LocalStorageService), outside the code (NFR-04). */
+    STORAGE_LOCAL_ROOT: z.string().min(1).default('./storage'),
+    /** HMAC key for signed file links. Required in production. */
+    STORAGE_SIGNING_KEY: z
+      .string()
+      .min(
+        32,
+        'STORAGE_SIGNING_KEY must be at least 32 characters (openssl rand -base64 32)',
+      )
+      .optional(),
   })
   .superRefine((env, ctx) => {
     if (env.PAYMENT_FAKE_GATEWAY && env.NODE_ENV === 'production') {
@@ -46,6 +61,13 @@ export const envSchema = z
         code: 'custom',
         path: ['PAYMENT_FAKE_GATEWAY'],
         message: 'The fake payment gateway cannot be enabled in production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && !env.STORAGE_SIGNING_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_SIGNING_KEY'],
+        message: 'STORAGE_SIGNING_KEY is required in production',
       });
     }
     if (env.PAYMENT_FAKE_GATEWAY && !env.PAYMENT_WEBHOOK_SECRET) {

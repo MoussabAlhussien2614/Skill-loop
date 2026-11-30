@@ -1,3 +1,5 @@
+import { MailDates, UTC_DATES } from './mail-dates.js';
+
 export type Language = 'ar' | 'en';
 
 export interface MailContent {
@@ -127,9 +129,6 @@ ${paragraphs}
 export const greet = (lang: Language, name: string) =>
   lang === 'ar' ? `أهلاً ${name}` : `Hi ${name}`;
 
-/** "2026-12-06" (UTC): the same day for every reader. */
-const day = (date: Date) => date.toISOString().slice(0, 10);
-
 /** 2000 + "USD" -> "20.00 USD". */
 export const money = (cents: number, currency: string) =>
   `${(cents / 100).toFixed(2)} ${currency}`;
@@ -195,6 +194,7 @@ export function badgeRejectedContent(
   reason: string,
   canRequestAt: Date,
   url: string,
+  dates: MailDates = UTC_DATES,
 ): MailContent {
   return renderNotice(lang, {
     subject:
@@ -206,11 +206,11 @@ export function badgeRejectedContent(
       lang === 'ar'
         ? [
             `السبب: ${reason}`,
-            `يمكنك إرسال طلب جديد بتاريخ ${day(canRequestAt)}.`,
+            `يمكنك إرسال طلب جديد بتاريخ ${dates.date(canRequestAt)}.`,
           ]
         : [
             `Reason: ${reason}`,
-            `You can send a new request on ${day(canRequestAt)}.`,
+            `You can send a new request on ${dates.date(canRequestAt)}.`,
           ],
     button: lang === 'ar' ? 'شارة التوثيق' : 'Verified badge',
     url,
@@ -224,6 +224,7 @@ export function badgeRemovedContent(
   reason: string,
   canRequestAt: Date,
   url: string,
+  dates: MailDates = UTC_DATES,
 ): MailContent {
   return renderNotice(lang, {
     subject:
@@ -235,11 +236,11 @@ export function badgeRemovedContent(
       lang === 'ar'
         ? [
             `السبب: ${reason}`,
-            `يمكنك إرسال طلب جديد بتاريخ ${day(canRequestAt)}.`,
+            `يمكنك إرسال طلب جديد بتاريخ ${dates.date(canRequestAt)}.`,
           ]
         : [
             `Reason: ${reason}`,
-            `You can send a new request on ${day(canRequestAt)}.`,
+            `You can send a new request on ${dates.date(canRequestAt)}.`,
           ],
     button: lang === 'ar' ? 'شارة التوثيق' : 'Verified badge',
     url,
@@ -261,6 +262,7 @@ export function paymentReceiptContent(
   name: string,
   receipt: ReceiptDetails,
   url: string,
+  dates: MailDates = UTC_DATES,
 ): MailContent {
   const amount = money(receipt.priceCents, receipt.currency);
   const reference = receipt.reference ?? '-';
@@ -276,7 +278,7 @@ export function paymentReceiptContent(
             `الباقة: ${receipt.packageName}`,
             `النقاط: ${receipt.points}`,
             `المبلغ: ${amount}`,
-            `التاريخ: ${day(receipt.paidAt)}`,
+            `التاريخ: ${dates.date(receipt.paidAt)}`,
             `رقم العملية: ${reference}`,
             'النقاط المشتراة لا تُسترد ولا تُحوَّل إلى مال.',
           ]
@@ -284,7 +286,7 @@ export function paymentReceiptContent(
             `Package: ${receipt.packageName}`,
             `Points: ${receipt.points}`,
             `Amount: ${amount}`,
-            `Date: ${day(receipt.paidAt)}`,
+            `Date: ${dates.date(receipt.paidAt)}`,
             `Payment reference: ${reference}`,
             'Bought points cannot be refunded or turned into money.',
           ],

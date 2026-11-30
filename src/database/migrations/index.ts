@@ -12,6 +12,7 @@ import { Services1796039017000 } from './1796039017000-Services.js';
 import { Bookings1796042927700 } from './1796042927700-Bookings.js';
 import { Disputes1796047597595 } from './1796047597595-Disputes.js';
 import { Reviews1796055742707 } from './1796055742707-Reviews.js';
+import { MatchingSettings1796068394800 } from './1796068394800-MatchingSettings.js';
 
 /**
  * Every migration, oldest first. After `npm run migration:generate`, import
@@ -31,4 +32,5 @@ export const migrations: Array<new () => MigrationInterface> = [
   Bookings1796042927700,
   Disputes1796047597595,
   Reviews1796055742707,
+  MatchingSettings1796068394800,
 ];

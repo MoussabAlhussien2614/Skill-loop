@@ -1,4 +1,4 @@
-import { registerSchema } from './auth.schemas.js';
+import { changePasswordSchema, registerSchema, resetPasswordSchema } from './auth.schemas.js';
 
 const valid = {
   fullName: 'Samer Haddad',
@@ -22,5 +22,25 @@ describe('registerSchema', () => {
     ['unknown key', { role: 'ADMIN' }],
   ])('rejects %s', (_name, patch) => {
     expect(registerSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+  });
+});
+
+describe('resetPasswordSchema', () => {
+  const valid = { token: 'rp_abc', password: 'Secret123', passwordConfirmation: 'Secret123' };
+  it('accepts a valid body', () => expect(resetPasswordSchema.safeParse(valid).success).toBe(true));
+  it.each([
+    ['weak password', { password: 'abc', passwordConfirmation: 'abc' }],
+    ['mismatch', { passwordConfirmation: 'Other123' }],
+    ['missing token', { token: '' }],
+  ])('rejects %s', (_name, patch) => {
+    expect(resetPasswordSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+  });
+});
+
+describe('changePasswordSchema', () => {
+  const valid = { currentPassword: 'Old12345', newPassword: 'Secret123', newPasswordConfirmation: 'Secret123' };
+  it('accepts a valid body', () => expect(changePasswordSchema.safeParse(valid).success).toBe(true));
+  it('rejects a mismatch', () => {
+    expect(changePasswordSchema.safeParse({ ...valid, newPasswordConfirmation: 'x' }).success).toBe(false);
   });
 });

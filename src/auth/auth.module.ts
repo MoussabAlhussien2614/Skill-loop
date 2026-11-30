@@ -17,6 +17,10 @@ import { AuthService } from './auth.service.js';
 import { PasswordService } from './password.service.js';
 import { EmailTokenService } from './email-token.service.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
+import { MePasswordController } from './me-password.controller.js';
+import { ForgotPasswordLimiter } from './forgot-password.limiter.js';
+import { RateLimiter } from '../common/rate-limiter.js';
+import { AuthCleanupJob } from './auth-cleanup.job.js';
 
 @Module({
   imports: [
@@ -35,11 +39,12 @@ import { LoginAttemptsService } from './login-attempts.service.js';
     WalletModule,
     MailModule,
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, MePasswordController],
   providers: [
     JwtAuth, RefreshTokenService, AuthTokensService,
     AuthService, PasswordService, EmailTokenService,
-    LoginAttemptsService,
+    LoginAttemptsService, ForgotPasswordLimiter, RateLimiter,
+    AuthCleanupJob,
   ],
   exports: [AuthTokensService, RefreshTokenService],
 })

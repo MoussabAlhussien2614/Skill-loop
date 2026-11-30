@@ -16,18 +16,17 @@ export class AuthTokensService {
   constructor(
     private readonly accessTokens: TokenService,
     private readonly refreshTokens: RefreshTokenService,
-  ) {}
+  ) { }
+
+  async issueAccess(userId: string): Promise<Pick<AuthTokens, 'accessToken' | 'accessTokenExpiresIn'>> {
+    const { accessToken } = await this.accessTokens.issue(userId, { method: 'password' });
+    return { accessToken, accessTokenExpiresIn: ACCESS_TTL_SECONDS };
+  }
 
   /** Used by register, login and Google login. */
   async issue(userId: string, userAgent: string | null): Promise<AuthTokens> {
-    const { accessToken } = await this.accessTokens.issue(userId, {
-      method: 'password',
-    });
+    const access = await this.issueAccess(userId);
     const refreshToken = await this.refreshTokens.issue(userId, userAgent);
-    return {
-      accessToken,
-      refreshToken,
-      accessTokenExpiresIn: ACCESS_TTL_SECONDS,
-    };
+    return { ...access, refreshToken };
   }
 }

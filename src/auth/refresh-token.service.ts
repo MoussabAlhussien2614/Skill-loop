@@ -16,7 +16,7 @@ export class RefreshTokenService {
     @InjectRepository(RefreshToken)
     private readonly tokens: Repository<RefreshToken>,
     private readonly dataSource: DataSource,
-  ) {}
+  ) { }
 
   /** Creates a refresh token for a sign-in and returns the raw value. */
   async issue(userId: string, userAgent: string | null): Promise<string> {
@@ -72,10 +72,10 @@ export class RefreshTokenService {
     return { userId: current.userId, refreshToken: next };
   }
 
-  /** Logout (AUTH-10). Unknown or already revoked tokens are ignored: same answer either way. */
-  async revoke(raw: string): Promise<void> {
+  /** Logout (AUTH-10). Only the owner can revoke; unknown or revoked tokens are ignored. */
+  async revoke(raw: string, userId: string): Promise<void> {
     await this.tokens.update(
-      { tokenHash: hashToken(raw), revokedAt: IsNull() },
+      { tokenHash: hashToken(raw), userId, revokedAt: IsNull() },
       { revokedAt: new Date() },
     );
   }

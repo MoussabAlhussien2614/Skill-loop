@@ -1,18 +1,25 @@
 import { envSchema } from './env.validation.js';
 
-const DATABASE_URL = 'postgres://user:pass@localhost:5432/skill_loop';
+const DATABASE_URL = 'postgres://user:pass@localhost:5432/db';
+const JWT_SECRET = 'x'.repeat(32);
+const valid = { DATABASE_URL, JWT_SECRET };
 
 describe('envSchema', () => {
   it('accepts a postgres URL and applies defaults', () => {
-    expect(envSchema.parse({ DATABASE_URL })).toEqual({
+    expect(envSchema.parse(valid)).toMatchObject({
       NODE_ENV: 'development',
       PORT: 3000,
       DATABASE_URL,
+      JWT_SECRET,
     });
   });
 
   it('converts PORT from a string', () => {
-    expect(envSchema.parse({ DATABASE_URL, PORT: '8080' }).PORT).toBe(8080);
+    expect(envSchema.parse({ ...valid, PORT: '8080' }).PORT).toBe(8080);
+  });
+
+  it('rejects a JWT_SECRET shorter than 32 bytes', () => {
+    expect(envSchema.safeParse({ DATABASE_URL, JWT_SECRET: 'short' }).success).toBe(false);
   });
 
   it('rejects a missing DATABASE_URL', () => {

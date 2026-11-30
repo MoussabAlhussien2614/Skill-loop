@@ -12,6 +12,7 @@ import {
 } from './payments/fake-checkout/fake-checkout.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PricingModule } from './pricing/pricing.module.js';
+import { ServicesModule } from './services/services.module.js';
 import { VerificationModule } from './verification/verification.module.js';
 import { WalletModule } from './wallet/wallet.module.js';
 
@@ -22,6 +23,7 @@ import { WalletModule } from './wallet/wallet.module.js';
     MailModule,
     CategoriesModule,
     PricingModule,
+    ServicesModule,
     WalletModule,
     VerificationModule,
     PaymentsModule,

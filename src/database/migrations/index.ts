@@ -8,6 +8,7 @@ import { PricingUpdate1796028427338 } from './1796028427338-PricingUpdate.js';
 import { WalletTypesFix1796030600000 } from './1796030600000-WalletTypesFix.js';
 import { VerificationRequests1796030680398 } from './1796030680398-VerificationRequests.js';
 import { Payments1796030681398 } from './1796030681398-Payments.js';
+import { Services1796039017000 } from './1796039017000-Services.js';
 
 /**
  * Every migration, oldest first. After `npm run migration:generate`, import
@@ -23,4 +24,5 @@ export const migrations: Array<new () => MigrationInterface> = [
   WalletTypesFix1796030600000,
   VerificationRequests1796030680398,
   Payments1796030681398,
+  Services1796039017000,
 ];

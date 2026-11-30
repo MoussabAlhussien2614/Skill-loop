@@ -67,6 +67,19 @@ export class WalletHistoryService {
       });
     return pageOf(rows.map(toTransaction), total, query);
   }
+
+  /** The member's last transactions, newest first (admin member details). */
+  async recent(
+    userId: string,
+    limit: number,
+  ): Promise<WalletTransactionResponse[]> {
+    const rows = await this.dataSource.getRepository(WalletTransaction).find({
+      where: { userId },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      take: limit,
+    });
+    return rows.map(toTransaction);
+  }
 }
 
 function toTransaction(row: WalletTransaction): WalletTransactionResponse {

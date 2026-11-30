@@ -400,6 +400,19 @@ export class BookingsService {
     }) as Promise<BookingWithSides | null>;
   }
 
+  /** How many bookings the member has on each side, any status (admin member details). */
+  async countsFor(
+    userId: string,
+  ): Promise<{ asReceiver: number; asProvider: number }> {
+    const [row] = (await this.dataSource.query(
+      `SELECT count(*) FILTER (WHERE "receiver_id" = $1)::int AS "asReceiver",
+              count(*) FILTER (WHERE "provider_id" = $1)::int AS "asProvider"
+         FROM "bookings" WHERE "receiver_id" = $1 OR "provider_id" = $1`,
+      [userId],
+    )) as Array<{ asReceiver: number; asProvider: number }>;
+    return row;
+  }
+
   /** Several bookings with both sides in one query (for admin lists). */
   findManyWithSides(
     bookingIds: readonly string[],

@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { z } from 'zod';
 import { AppException } from '../common/app.exception.js';
 import { PointPackage } from './point-package.entity.js';
 import {
@@ -65,6 +66,7 @@ export class PointPackagesService {
     id: string,
     input: UpdatePointPackageInput,
   ): Promise<AdminPointPackageResponse> {
+    if (!z.uuid().safeParse(id).success) throw notFound();
     if (Object.keys(input).length > 0) {
       const result = await this.packages.update({ id }, input);
       if (!result.affected) throw notFound();

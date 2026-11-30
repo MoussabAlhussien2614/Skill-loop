@@ -35,12 +35,20 @@ export const myPaymentsQuerySchema = pageQuerySchema.extend({
 });
 export type MyPaymentsQuery = z.infer<typeof myPaymentsQuerySchema>;
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `to=2026-11-30` means "until the end of that day" (UTC); a full date-time is used as given. */
+const endOfDayIfDateOnly = (value: unknown) =>
+  typeof value === 'string' && DATE_ONLY.test(value)
+    ? `${value}T23:59:59.999Z`
+    : value;
+
 /** GET /admin/payments query: status, member, date range (ADM-13). */
 export const adminPaymentsQuerySchema = pageQuerySchema.extend({
   status: z.enum(PAYMENT_STATUSES).optional(),
   userId: z.uuid().optional(),
   from: z.coerce.date().optional(),
-  to: z.coerce.date().optional(),
+  to: z.preprocess(endOfDayIfDateOnly, z.coerce.date().optional()),
 });
 export type AdminPaymentsQuery = z.infer<typeof adminPaymentsQuerySchema>;
 

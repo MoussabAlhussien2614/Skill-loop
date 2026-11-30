@@ -1,8 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, Repository } from 'typeorm';
+import { z } from 'zod';
 import { AppException } from '../common/app.exception.js';
 import { pageOf, skipTake, type Page } from '../common/pagination.js';
+import { RateLimiter } from '../common/rate-limiter.js';
 import { MailService } from '../mail/mail.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { hasVerifiedBadge } from '../users/user-summary.js';
@@ -23,6 +25,13 @@ import type {
 } from './verification.schemas.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** NFR-03: POST /me/verification per member. A real member sends one request at a time anyway. */
+const REQUEST_LIMIT = {
+  bucket: 'badge-request',
+  max: 5,
+  windowMs: 60 * 60 * 1000,
+};
 const ADMIN_RELATIONS = { user: true, reviewer: true, revoker: true } as const;
 
 /** Verified badge (SRS 5.8, VER-01 → VER-09, VER-R1 → VER-R4). */
@@ -35,9 +44,25 @@ export class VerificationService {
     private readonly gifts: GiftsService,
     private readonly settings: SettingsService,
     private readonly mail: MailService,
+    private readonly limiter: RateLimiter,
   ) {}
 
   // ---------------------------------------------------------------- member
+
+  /** GET /me/verification for the logged-in member's id (a deleted account is 401). */
+  async getMineFor(userId: string): Promise<MyVerificationResponse> {
+    const user = await this.dataSource
+      .getRepository(User)
+      .findOneBy({ id: userId });
+    if (!user) {
+      throw new AppException(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHENTICATED',
+        'Login required',
+      );
+    }
+    return this.getMine(user);
+  }
 
   /** GET /me/verification (VER-08). */
   async getMine(user: User): Promise<MyVerificationResponse> {
@@ -54,6 +79,13 @@ export class VerificationService {
     userId: string,
     input: CreateVerificationInput,
   ): Promise<VerificationRequestResponse> {
+    // NFR-03, first, so a limited request costs nothing more (429 RATE_LIMITED).
+    this.limiter.hit(
+      REQUEST_LIMIT.bucket,
+      userId,
+      REQUEST_LIMIT.max,
+      REQUEST_LIMIT.windowMs,
+    );
     const maxLinks = await this.settings.getNumber('badge.max_links');
     if (input.links.length > maxLinks) {
       throw new AppException(
@@ -119,6 +151,7 @@ export class VerificationService {
 
   /** GET /admin/verification-requests/{id}. */
   async get(id: string): Promise<AdminVerificationRequestResponse> {
+    assertUuid(id);
     const request = await this.requests.findOne({
       where: { id },
       relations: ADMIN_RELATIONS,
@@ -135,6 +168,7 @@ export class VerificationService {
     id: string,
     adminId: string,
   ): Promise<AdminVerificationRequestResponse> {
+    assertUuid(id);
     const { user, bonusPoints } = await this.dataSource.transaction(
       async (manager) => {
         const userId = await this.decide(manager, id, {
@@ -171,6 +205,7 @@ export class VerificationService {
     adminId: string,
     reason: string,
   ): Promise<AdminVerificationRequestResponse> {
+    assertUuid(id);
     const reviewedAt = new Date();
     const userId = await this.dataSource.transaction((manager) =>
       this.decide(manager, id, {
@@ -201,6 +236,7 @@ export class VerificationService {
     adminId: string,
     reason: string,
   ): Promise<AdminVerificationRequestResponse> {
+    assertUuid(userId, 'Member not found');
     const revokedAt = new Date();
     const { user, requestId } = await this.dataSource.transaction(
       async (manager) => {
@@ -329,6 +365,11 @@ export class VerificationService {
     const days = await this.settings.getNumber('badge.reapply_days');
     return new Date(from.getTime() + days * DAY_MS);
   }
+}
+
+/** A malformed id is simply not found (no 500 from PostgreSQL's uuid parser). */
+function assertUuid(id: string, message?: string): void {
+  if (!z.uuid().safeParse(id).success) throw notFound(message);
 }
 
 function notFound(message = 'Verification request not found'): AppException {

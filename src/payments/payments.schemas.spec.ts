@@ -1,5 +1,9 @@
 import { isFakeCheckoutEnabled } from './fake-checkout/fake-checkout.module.js';
-import { createPaymentSchema, relativePathSchema } from './payments.schemas.js';
+import {
+  adminPaymentsQuerySchema,
+  createPaymentSchema,
+  relativePathSchema,
+} from './payments.schemas.js';
 
 const PACKAGE_ID = '7a1e5c00-0000-4000-8000-000000000001';
 
@@ -70,5 +74,23 @@ describe('isFakeCheckoutEnabled', () => {
     expect(isFakeCheckoutEnabled({ PAYMENT_FAKE_GATEWAY: 'false' })).toBe(
       false,
     );
+  });
+});
+
+describe('adminPaymentsQuerySchema: the date range (ADM-13)', () => {
+  it('a date-only `to` covers that whole day (UTC); a date-time is used as given', () => {
+    expect(adminPaymentsQuerySchema.parse({ to: '2026-11-30' }).to).toEqual(
+      new Date('2026-11-30T23:59:59.999Z'),
+    );
+    expect(
+      adminPaymentsQuerySchema.parse({ to: '2026-11-30T10:00:00Z' }).to,
+    ).toEqual(new Date('2026-11-30T10:00:00Z'));
+    expect(adminPaymentsQuerySchema.parse({ from: '2026-11-30' }).from).toEqual(
+      new Date('2026-11-30T00:00:00Z'),
+    );
+    expect(adminPaymentsQuerySchema.parse({}).to).toBeUndefined();
+    expect(
+      adminPaymentsQuerySchema.safeParse({ to: 'yesterday' }).success,
+    ).toBe(false);
   });
 });

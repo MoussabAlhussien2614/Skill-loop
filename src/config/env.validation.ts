@@ -35,6 +35,7 @@ export const envSchema = z
     MAIL_TIME_ZONE: z.string().default('UTC').refine(isValidTimeZone, {
       error: 'MAIL_TIME_ZONE must be an IANA time zone, e.g. UTC or Asia/Amman',
     }),
+    REGISTER_LIMIT_PER_HOUR: z.coerce.number().default(10),
     /** This API's public URL (the fake gateway's checkout page lives here). */
     API_URL: z.url().default('http://localhost:3000'),
     /**

@@ -512,7 +512,7 @@ describe('Buying points (real database, HTTP)', () => {
   });
 
   describe('member and admin reads (PAY-14, ADM-13)', () => {
-    it("shows a member only their own payments; another member's is 404", async () => {
+    it("shows a member only their own payments; another member's is 403 (contract)", async () => {
       const owner = await insertUser(dataSource);
       const other = await insertUser(dataSource);
       const { payment } = await buy(owner);
@@ -527,7 +527,7 @@ describe('Buying points (real database, HTTP)', () => {
       ).toBe(0);
       expect(
         await appError(() => payments.getMine(other.id, payment.id)),
-      ).toMatchObject({ status: 404 });
+      ).toMatchObject({ status: 403 });
     });
 
     it('lets the admin filter and see the gateway details; totals count PAID only', async () => {

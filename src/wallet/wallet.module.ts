@@ -26,6 +26,6 @@ import { WelcomeService } from './welcome.service.js';
     GiftsService,
     WalletHistoryService,
   ],
-  exports: [WelcomeService, WalletService, GiftsService],
+  exports: [WelcomeService, WalletService, GiftsService, WalletHistoryService],
 })
 export class WalletModule {}

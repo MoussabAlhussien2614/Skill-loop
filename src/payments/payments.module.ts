@@ -1,15 +1,19 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { RateLimiter } from '../common/rate-limiter.js';
 import type { Env } from '../config/env.validation.js';
 import { MailModule } from '../mail/mail.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
+import { AdminPaymentsController } from './admin-payments.controller.js';
+import { AdminPointPackagesController } from './admin-point-packages.controller.js';
 import { FakePaymentGateway } from './gateway/fake-payment-gateway.js';
 import { PaymentGateway } from './gateway/payment-gateway.js';
 import { UnconfiguredPaymentGateway } from './gateway/unconfigured-payment-gateway.js';
 import { Payment } from './payment.entity.js';
 import { PaymentWebhookController } from './payment-webhook.controller.js';
+import { PaymentsController } from './payments.controller.js';
 import { PaymentsExpiryJob } from './payments-expiry.job.js';
 import { PaymentsService } from './payments.service.js';
 import { PointPackage } from './point-package.entity.js';
@@ -37,10 +41,9 @@ function paymentGatewayFactory(
 }
 
 /**
- * Buying points (SRS 12.7). Public now: GET /point-packages and
- * POST /payments/webhook. POST/GET /payments and the /admin endpoints are
- * added once auth is merged; PaymentsService and PointPackagesService already
- * hold every rule.
+ * Buying points (SRS 12.7, ADM-13, ADM-14): packages (public), member
+ * payments, the gateway webhook, and the admin payments and packages.
+ * RateLimiter is the partner's in-memory limiter (NFR-03), used as it is.
  */
 @Module({
   imports: [
@@ -49,9 +52,16 @@ function paymentGatewayFactory(
     SettingsModule,
     MailModule,
   ],
-  controllers: [PointPackagesController, PaymentWebhookController],
+  controllers: [
+    PointPackagesController,
+    PaymentsController,
+    PaymentWebhookController,
+    AdminPaymentsController,
+    AdminPointPackagesController,
+  ],
   providers: [
     PaymentsService,
+    RateLimiter,
     PointPackagesService,
     PaymentsExpiryJob,
     {

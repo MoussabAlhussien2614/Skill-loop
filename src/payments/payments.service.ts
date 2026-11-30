@@ -11,8 +11,10 @@ import {
   type FindOptionsWhere,
   type QueryDeepPartialEntity,
 } from 'typeorm';
+import { z } from 'zod';
 import { AppException } from '../common/app.exception.js';
 import { pageOf, skipTake, type Page } from '../common/pagination.js';
+import { RateLimiter } from '../common/rate-limiter.js';
 import type { Env } from '../config/env.validation.js';
 import { MailService } from '../mail/mail.service.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -41,7 +43,11 @@ import type {
 import { PointPackagesService } from './point-packages.service.js';
 
 const MINUTE_MS = 60 * 1000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** NFR-03: POST /payments per member, on top of PAY-12 (5 paid or pending a day). */
+const CREATE_LIMIT = { bucket: 'payment-create', max: 10, windowMs: HOUR_MS };
 
 export interface SalesTotals {
   pointsSold: { thisMonth: number; total: number };
@@ -78,6 +84,7 @@ export class PaymentsService {
     private readonly settings: SettingsService,
     private readonly mail: MailService,
     private readonly config: ConfigService<Env, true>,
+    private readonly limiter: RateLimiter,
   ) {}
 
   // ---------------------------------------------------------------- member
@@ -90,6 +97,13 @@ export class PaymentsService {
     userId: string,
     input: CreatePaymentInput,
   ): Promise<CreatePaymentResponse> {
+    // First, so a limited request costs nothing more (429 RATE_LIMITED).
+    this.limiter.hit(
+      CREATE_LIMIT.bucket,
+      userId,
+      CREATE_LIMIT.max,
+      CREATE_LIMIT.windowMs,
+    );
     if (input.acceptTerms !== true) {
       // The schema already requires it; checked again because it is the legal proof (PAY-04).
       throw new AppException(
@@ -210,13 +224,21 @@ export class PaymentsService {
     return pageOf(rows.map(toPaymentResponse), total, query);
   }
 
-  /** GET /payments/{id} (PAY-08): only the owner's payment; anyone else's is simply not found. */
+  /** GET /payments/{id} (PAY-08): the owner only; someone else's payment is 403 (contract). */
   async getMine(userId: string, id: string): Promise<PaymentResponse> {
+    if (!isUuid(id)) throw notFound();
     const payment = await this.payments.findOne({
-      where: { id, userId },
+      where: { id },
       relations: { package: true },
     });
     if (!payment) throw notFound();
+    if (payment.userId !== userId) {
+      throw new AppException(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        'You are not allowed to do this',
+      );
+    }
     return toPaymentResponse(payment);
   }
 
@@ -299,6 +321,7 @@ export class PaymentsService {
 
   /** GET /admin/payments/{id}. */
   async adminGet(id: string): Promise<AdminPaymentResponse> {
+    if (!isUuid(id)) throw notFound();
     const payment = await this.payments.findOne({
       where: { id },
       relations: { package: true, user: true },
@@ -507,6 +530,11 @@ function jsonb(
   value: Record<string, unknown>,
 ): QueryDeepPartialEntity<Payment>['gatewayPayload'] {
   return value as QueryDeepPartialEntity<Payment>['gatewayPayload'];
+}
+
+/** A malformed id is simply not found (no 500 from PostgreSQL's uuid parser). */
+function isUuid(id: string): boolean {
+  return z.uuid().safeParse(id).success;
 }
 
 function createdBetween(from?: Date, to?: Date): FindOptionsWhere<Payment> {

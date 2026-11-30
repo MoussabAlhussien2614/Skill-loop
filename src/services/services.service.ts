@@ -356,6 +356,13 @@ export class ServicesService {
     return quote.suggested;
   }
 
+  /** How many ACTIVE services the member has (admin member details). */
+  countActive(userId: string): Promise<number> {
+    return this.dataSource
+      .getRepository(Service)
+      .countBy({ providerId: userId, status: 'ACTIVE' });
+  }
+
   /** SRV-10, SRV-R4. Call with the member's row locked. */
   private async assertBelowActiveLimit(
     manager: EntityManager,

@@ -1,15 +1,19 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { RateLimiter } from '../common/rate-limiter.js';
 import { MailModule } from '../mail/mail.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
+import { AdminVerificationController } from './admin-verification.controller.js';
+import { MyVerificationController } from './my-verification.controller.js';
 import { VerificationRequest } from './verification-request.entity.js';
 import { VerificationService } from './verification.service.js';
 
 /**
- * Verified badge (SRS 5.8). Controllers for GET/POST /me/verification and the
- * /admin endpoints are added once auth (current user, verified member and
- * admin guards) is merged; VerificationService already holds every rule.
+ * Verified badge (SRS 5.8, ADM-12): the member's GET/POST /me/verification and
+ * the admin queue. Removing a badge is POST /admin/users/{id}/remove-badge, in
+ * AdminUsersModule (its answer is the admin member view). RateLimiter is the
+ * partner's in-memory limiter (NFR-03), used as it is.
  */
 @Module({
   imports: [
@@ -18,7 +22,8 @@ import { VerificationService } from './verification.service.js';
     SettingsModule,
     MailModule,
   ],
-  providers: [VerificationService],
+  controllers: [MyVerificationController, AdminVerificationController],
+  providers: [VerificationService, RateLimiter],
   exports: [VerificationService],
 })
 export class VerificationModule {}

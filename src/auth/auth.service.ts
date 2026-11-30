@@ -8,10 +8,12 @@ import { User } from '../users/user.entity.js';
 import { toMe } from '../users/me.mapper.js';
 import { UsersService } from '../users/users.service.js';
 import { WelcomeService } from '../wallet/welcome.service.js';
-import type { RegisterInput } from './auth.schemas.js';
-import { AuthTokensService } from './auth-tokens.service.js';
+import type { LoginInput, RegisterInput } from './auth.schemas.js';
+import { AuthTokens, AuthTokensService } from './auth-tokens.service.js';
 import { EmailTokenService } from './email-token.service.js';
 import { PasswordService } from './password.service.js';
+import { RefreshTokenService } from './refresh-token.service.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 
 @Injectable()
 export class AuthService {
@@ -24,7 +26,9 @@ export class AuthService {
     private readonly authTokens: AuthTokensService,
     private readonly mail: MailService,
     private readonly usersService: UsersService,
-  ) {}
+    private readonly refreshTokens: RefreshTokenService,
+    private readonly attempts: LoginAttemptsService,
+  ) { }
 
   /** AUTH-01, AUTH-02: create the account, send the verification email, log the member in. */
   async register(input: RegisterInput, language: Language, userAgent: string | null) {
@@ -94,6 +98,50 @@ export class AuthService {
     if (found.some((user) => user.phone === phone)) {
       throw new AppException(409, 'PHONE_TAKEN', 'This phone number is already registered');
     }
+  }
+
+  /** AUTH-05, AUTH-08, AUTH-15, AUTH-R3, AUTH-R4 */
+  async login(input: LoginInput, ip: string, userAgent: string | null) {
+    this.attempts.assertAllowed(input.email, ip);
+
+    const user = await this.usersService.findByEmailWithPassword(input.email);
+    const valid = await this.passwords.verify(input.password, user?.passwordHash ?? null);
+    if (!user || !valid) {
+      this.attempts.recordFailure(input.email, ip);
+      throw new AppException(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
+    }
+    this.attempts.reset(input.email, ip);
+
+    // Only after the password is right, so a wrong password can't reveal a suspended account.
+    if (user.status === 'SUSPENDED') {
+      throw new AppException(403, 'ACCOUNT_SUSPENDED', 'This account is suspended');
+    }
+
+    if (user.passwordHash && this.passwords.needsRehash(user.passwordHash)) {
+      await this.users.update({ id: user.id }, { passwordHash: await this.passwords.hash(input.password) });
+    }
+    await this.users.update({ id: user.id }, { lastLoginAt: new Date() });
+
+    const tokens = await this.authTokens.issue(user.id, userAgent);
+    return { user: toMe(user), tokens, needsPhone: user.phone === null };
+  }
+
+  /** AUTH-09: rotation. A suspended member is refused and all their sessions end (AUTH-15). */
+  async refresh(rawToken: string, userAgent: string | null): Promise<AuthTokens> {
+    const { userId, refreshToken } = await this.refreshTokens.rotate(rawToken, userAgent);
+
+    const user = await this.users.findOneBy({ id: userId });
+    if (!user) throw new AppException(401, 'INVALID_TOKEN', 'Invalid or expired token');
+    if (user.status === 'SUSPENDED') {
+      await this.refreshTokens.revokeAllForUser(userId);
+      throw new AppException(403, 'ACCOUNT_SUSPENDED', 'This account is suspended');
+    }
+    return { ...(await this.authTokens.issueAccess(userId)), refreshToken };
+  }
+
+  /** AUTH-10 */
+  async logout(userId: string, rawToken: string): Promise<void> {
+    await this.refreshTokens.revoke(rawToken, userId);
   }
 }
 

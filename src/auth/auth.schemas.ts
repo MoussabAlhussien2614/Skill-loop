@@ -24,3 +24,13 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 
 export const verifyEmailSchema = z.strictObject({ token: z.string().min(1).max(200) });
 export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+
+export const loginSchema = z.strictObject({
+  email: z.email().max(255).transform((value) => value.toLowerCase()),
+  password: z.string().min(1).max(200), // no strength rules here: do not reveal them at login
+});
+export type LoginInput = z.infer<typeof loginSchema>;
+
+/** Used by both POST /auth/refresh and POST /auth/logout. */
+export const refreshTokenSchema = z.strictObject({ refreshToken: z.string().min(1).max(200) });
+export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;

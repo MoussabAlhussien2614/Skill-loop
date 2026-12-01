@@ -3,7 +3,12 @@ dist
 .env
 coverage
 *.tsbuildinfo
-docs/
+# docs/ is a local copy of the SRS and the contract (source: the docs repo).
+# Only the OpenAPI contract is tracked, for the frontend team.
+/docs/*
+!/docs/openapi/
+/docs/openapi/*
+!/docs/openapi/openapi.yaml
 .env.test
 
 # Uploaded files (LocalStorageService)

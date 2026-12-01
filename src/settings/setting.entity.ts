@@ -1,4 +1,6 @@
-import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import type { Relation } from 'typeorm';
+import { User } from '../users/user.entity.js';
 
 @Entity('settings')
 export class Setting {
@@ -11,9 +13,16 @@ export class Setting {
   @Column({ type: 'varchar', length: 300 })
   description!: string;
 
-  /** Admin who last changed it. Plain column; the foreign key is added in the migration. */
+  /** Admin who last changed it. */
   @Column({ name: 'updated_by', type: 'uuid', nullable: true })
   updatedBy!: string | null;
+
+  @ManyToOne(() => User, { nullable: true })
+  @JoinColumn({
+    name: 'updated_by',
+    foreignKeyConstraintName: 'fk_settings_updated_by',
+  })
+  updatedByUser?: Relation<User>;
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;

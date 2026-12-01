@@ -21,7 +21,8 @@ export class ProfileTables1796149097030 implements MigrationInterface {
 
     public async down(queryRunner: QueryRunner): Promise<void> {
         await queryRunner.query(
-            `DELETE FROM "settings" WHERE "key" IN ('limits.max_profile_categories', 'limits.max_links')`,
+            // limits.max_links stays: AdminCatalog1796142285554 owns that row.
+            `DELETE FROM "settings" WHERE "key" IN ('limits.max_profile_categories')`,
         );
         await queryRunner.query(`ALTER TABLE "user_links" DROP CONSTRAINT "fk_user_links_user"`);
         await queryRunner.query(`ALTER TABLE "user_categories" DROP CONSTRAINT "fk_user_categories_suggestion"`);

@@ -28,19 +28,26 @@ import {
 import { BookingTransitions } from './booking-transitions.service.js';
 import {
   BOOKING_SETTINGS,
+  BOOKING_STATUSES,
   OPEN_BOOKING_STATUSES,
   SUSPENSION_CANCEL_REASON,
   type BookingRole,
+  type BookingStatus,
 } from './bookings.constants.js';
 import {
   roleOf,
+  toAdminBookingDetails,
+  toAdminBookingListItem,
   toBookingDetails,
   toBookingListItem,
+  type AdminBookingDetailsResponse,
+  type AdminBookingListItemResponse,
   type BookingDetailsResponse,
   type BookingListItemResponse,
   type BookingWithSides,
 } from './bookings.responses.js';
 import type {
+  AdminBookingsQuery,
   CancelBookingInput,
   CreateBookingInput,
   DeclineBookingInput,
@@ -452,6 +459,80 @@ export class BookingsService {
     for (const id of bookingIds) {
       void this.notifier.sendSuspensionCancel(id, suspendedUserId);
     }
+  }
+
+  // --- admin (ADM-09, ADM-01): read-only ---------------------------------
+
+  /** GET /admin/bookings: newest first; `userId` matches either side. */
+  async adminList(
+    query: AdminBookingsQuery,
+  ): Promise<Page<AdminBookingListItemResponse>> {
+    const filters = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.serviceId ? { serviceId: query.serviceId } : {}),
+    };
+    const where = query.userId
+      ? [
+          { receiverId: query.userId, ...filters },
+          { providerId: query.userId, ...filters },
+        ]
+      : filters;
+    const [rows, total] = await this.dataSource
+      .getRepository(Booking)
+      .findAndCount({
+        where,
+        relations: { receiver: true, provider: true },
+        order: { createdAt: 'DESC', id: 'DESC' },
+        ...skipTake(query),
+      });
+    return pageOf(
+      (rows as BookingWithSides[]).map(toAdminBookingListItem),
+      total,
+      query,
+    );
+  }
+
+  /**
+   * GET /admin/bookings/{id}: the booking, both sides with contacts, its
+   * dispute id (read-only exception 1) and the history with each actor.
+   */
+  async adminDetails(bookingId: string): Promise<AdminBookingDetailsResponse> {
+    assertUuid(bookingId);
+    const [booking, events, dispute] = await Promise.all([
+      this.findWithSides(bookingId),
+      this.history([bookingId]),
+      this.dataSource.getRepository(Dispute).findOne({
+        select: { id: true },
+        where: { bookingId },
+      }),
+    ]);
+    if (!booking) throw notFound();
+    return toAdminBookingDetails(booking, events, dispute?.id ?? null);
+  }
+
+  /** Dashboard `bookingsByStatus`: every status, 0 when there are none (ADM-01). */
+  async countByStatus(): Promise<Record<BookingStatus, number>> {
+    const rows = (await this.dataSource.query(
+      `SELECT "status", count(*)::int AS "count" FROM "bookings" GROUP BY "status"`,
+    )) as Array<{ status: BookingStatus; count: number }>;
+    const counts = Object.fromEntries(
+      BOOKING_STATUSES.map((status) => [status, 0]),
+    ) as Record<BookingStatus, number>;
+    for (const row of rows) counts[row.status] = row.count;
+    return counts;
+  }
+
+  /** Dashboard `activeMembers30d`: distinct members on either side of a booking created since `since`. */
+  async countActiveMembers(since: Date): Promise<number> {
+    const [row] = (await this.dataSource.query(
+      `SELECT count(DISTINCT "member")::int AS "count" FROM (
+         SELECT "receiver_id" AS "member" FROM "bookings" WHERE "created_at" >= $1
+         UNION ALL
+         SELECT "provider_id" FROM "bookings" WHERE "created_at" >= $1
+       ) AS "sides"`,
+      [since],
+    )) as Array<{ count: number }>;
+    return row.count;
   }
 
   /** How many bookings the member has on each side, any status (admin member details). */

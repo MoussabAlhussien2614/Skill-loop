@@ -5,6 +5,7 @@ import { ServicesModule } from '../services/services.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
+import { AdminBookingsController } from './admin-bookings.controller.js';
 import { BookingEvent } from './booking-event.entity.js';
 import { Booking } from './booking.entity.js';
 import { BookingNotifier } from './booking-notifier.service.js';
@@ -24,7 +25,7 @@ import { BookingsService } from './bookings.service.js';
     UsersModule,
     MailModule,
   ],
-  controllers: [BookingsController],
+  controllers: [BookingsController, AdminBookingsController],
   providers: [
     BookingsService,
     BookingTransitions,

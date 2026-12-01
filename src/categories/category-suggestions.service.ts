@@ -101,6 +101,13 @@ export class CategorySuggestionsService {
     return pageOf(rows.map(toSuggestionResponse), total, query);
   }
 
+  /** Dashboard `pendingSuggestions` (ADM-01). */
+  countPending(): Promise<number> {
+    return this.dataSource
+      .getRepository(CategorySuggestion)
+      .countBy({ status: 'PENDING' });
+  }
+
   /** The suggestion with its category and reviewer, for an answer. */
   async getResponse(id: string): Promise<CategorySuggestionResponse> {
     const suggestion = await this.dataSource

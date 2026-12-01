@@ -159,6 +159,11 @@ export class AdminDisputesService {
     return this.get(disputeId);
   }
 
+  /** Dashboard `openDisputes` (ADM-01). */
+  countOpen(): Promise<number> {
+    return this.dataSource.getRepository(Dispute).countBy({ status: 'OPEN' });
+  }
+
   /** Bookings and histories loaded together for the whole page (no query per row). */
   private async toAdmin(
     disputes: DisputeWithResolver[],

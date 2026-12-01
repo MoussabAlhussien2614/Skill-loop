@@ -356,6 +356,21 @@ export class ServicesService {
     return quote.suggested;
   }
 
+  /**
+   * Dashboard `activeServices` (ADM-01): what members can find and book.
+   * ACTIVE services of ACTIVE providers in active categories (8.2, SRV-11, CAT-06).
+   */
+  async countListed(): Promise<number> {
+    const [row] = (await this.dataSource.query(
+      `SELECT count(*)::int AS "count"
+         FROM "services" s
+         JOIN "users" p ON p."id" = s."provider_id"
+         JOIN "categories" c ON c."id" = s."category_id"
+        WHERE s."status" = 'ACTIVE' AND p."status" = 'ACTIVE' AND c."is_active"`,
+    )) as Array<{ count: number }>;
+    return row.count;
+  }
+
   /** How many ACTIVE services the member has (admin member details). */
   countActive(userId: string): Promise<number> {
     return this.dataSource

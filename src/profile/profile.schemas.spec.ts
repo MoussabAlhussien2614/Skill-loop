@@ -1,4 +1,4 @@
-import { updateMeSchema } from './profile.schemas.js';
+import { updateMeSchema, createLinkSchema, updateLinkSchema } from './profile.schemas.js';
 
 describe('updateMeSchema', () => {
   it('accepts a partial body and trims text', () => {
@@ -28,5 +28,35 @@ describe('updateMeSchema', () => {
     ['unknown language', { language: 'fr' }],
   ])('rejects %s', (_name, body) => {
     expect(updateMeSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('createLinkSchema', () => {
+  it('accepts an https link and trims the name', () => {
+    expect(createLinkSchema.parse({ name: '  My portfolio ', url: 'https://behance.net/samer' })).toEqual({
+      name: 'My portfolio',
+      url: 'https://behance.net/samer',
+    });
+  });
+
+  it.each([
+    ['http link', { name: 'Site', url: 'http://example.com' }],
+    ['javascript link', { name: 'Site', url: 'javascript:alert(1)' }],
+    ['not a link', { name: 'Site', url: 'example.com' }],
+    ['short name', { name: 'A', url: 'https://example.com' }],
+    ['long name', { name: 'x'.repeat(41), url: 'https://example.com' }],
+    ['long url', { name: 'Site', url: `https://example.com/${'a'.repeat(500)}` }],
+    ['missing url', { name: 'Site' }],
+    ['unknown key', { name: 'Site', url: 'https://example.com', order: 1 }],
+  ])('rejects %s', (_name, body) => {
+    expect(createLinkSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('updateLinkSchema', () => {
+  it('accepts one field or none, but still checks it', () => {
+    expect(updateLinkSchema.safeParse({}).success).toBe(true);
+    expect(updateLinkSchema.safeParse({ name: 'New name' }).success).toBe(true);
+    expect(updateLinkSchema.safeParse({ url: 'http://example.com' }).success).toBe(false);
   });
 });

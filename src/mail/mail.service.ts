@@ -14,6 +14,7 @@ import {
 import { MailDates } from './mail-dates.js';
 import {
   bookingAcceptedContent,
+  bookingCancelledBySuspensionContent,
   bookingCancelledContent,
   bookingChangesRequestedContent,
   bookingCompletedContent,
@@ -272,6 +273,24 @@ export class MailService {
         by,
         refunded,
         reason,
+        this.bookingUrl(booking),
+      ),
+    );
+  }
+
+  /** A PENDING booking cancelled because the other member was suspended (SRS 9.5). */
+  sendBookingCancelledBySuspension(
+    to: MailRecipient,
+    booking: BookingMail,
+    refunded: boolean,
+  ): Promise<void> {
+    return this.deliver(
+      to.email,
+      bookingCancelledBySuspensionContent(
+        to.language,
+        to.fullName,
+        booking,
+        refunded,
         this.bookingUrl(booking),
       ),
     );

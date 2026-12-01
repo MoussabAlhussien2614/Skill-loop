@@ -29,6 +29,7 @@ import { BookingTransitions } from './booking-transitions.service.js';
 import {
   BOOKING_SETTINGS,
   OPEN_BOOKING_STATUSES,
+  SUSPENSION_CANCEL_REASON,
   type BookingRole,
 } from './bookings.constants.js';
 import {
@@ -398,6 +399,59 @@ export class BookingsService {
       where: { id: bookingId },
       relations: { receiver: true, provider: true },
     }) as Promise<BookingWithSides | null>;
+  }
+
+  /**
+   * SRS 9.5, FLOWS 18: a member is suspended, so every PENDING booking where
+   * they are the receiver or the provider is CANCELLED with a full refund to
+   * the receiver. Runs in the caller's transaction (the suspension), each
+   * booking locked in id order. `cancelled_by` is SYSTEM (the contract's
+   * CancelledBy has no ADMIN); the history row names the admin. Returns the
+   * cancelled ids; the caller emails the other sides after commit
+   * (`notifySuspensionCancels`). ACCEPTED / DELIVERED / DISPUTED bookings are
+   * left to the admin.
+   */
+  async cancelPendingForSuspension(
+    manager: EntityManager,
+    userId: string,
+    adminId: string,
+  ): Promise<string[]> {
+    const bookings = await manager.getRepository(Booking).find({
+      where: [
+        { receiverId: userId, status: 'PENDING' },
+        { providerId: userId, status: 'PENDING' },
+      ],
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    const now = new Date();
+    for (const booking of bookings) {
+      await this.transitions.move(
+        manager,
+        booking,
+        'CANCELLED',
+        {
+          cancelledBy: 'SYSTEM',
+          cancelReason: SUSPENSION_CANCEL_REASON,
+          cancelledAt: now,
+        },
+        {
+          action: 'CANCELLED',
+          actorId: adminId,
+          actorRole: 'ADMIN',
+          note: SUSPENSION_CANCEL_REASON,
+        },
+      );
+      await this.transitions.refund(manager, booking);
+    }
+    return bookings.map((b) => b.id);
+  }
+
+  /** After the suspension commits: one email to the other side of each cancelled booking. */
+  notifySuspensionCancels(bookingIds: string[], suspendedUserId: string): void {
+    for (const id of bookingIds) {
+      void this.notifier.sendSuspensionCancel(id, suspendedUserId);
+    }
   }
 
   /** How many bookings the member has on each side, any status (admin member details). */

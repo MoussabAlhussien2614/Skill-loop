@@ -66,6 +66,9 @@ export type BookingEventAction =
   | 'DISPUTED'
   | 'RESOLVED';
 
+/** The reason written when a member's suspension cancels their PENDING bookings (SRS 9.5). */
+export const SUSPENSION_CANCEL_REASON = 'The member was suspended';
+
 /** The reason the system writes when a pending booking runs out of time (9.3 #5). */
 export const EXPIRED_REASON = 'EXPIRED';
 

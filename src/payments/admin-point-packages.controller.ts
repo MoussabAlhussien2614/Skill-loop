@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
 import { RequireAdmin } from '../auth/guards/index.js';
 import type { AdminPointPackageResponse } from './payments.responses.js';
 import {
@@ -23,17 +24,19 @@ export class AdminPointPackagesController {
 
   @Post()
   create(
+    @CurrentAuthUser() admin: AuthUser,
     @Body({ schema: createPointPackageSchema }) body: CreatePointPackageInput,
   ): Promise<AdminPointPackageResponse> {
-    return this.packages.create(body);
+    return this.packages.create(admin.id, body);
   }
 
   /** Past payments keep their own snapshot of points and price. */
   @Patch(':id')
   update(
+    @CurrentAuthUser() admin: AuthUser,
     @Param('id') id: string,
     @Body({ schema: updatePointPackageSchema }) body: UpdatePointPackageInput,
   ): Promise<AdminPointPackageResponse> {
-    return this.packages.update(id, body);
+    return this.packages.update(admin.id, id, body);
   }
 }

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AdminActionsModule } from '../admin-actions/admin-actions.module.js';
 import { BookingsModule } from '../bookings/bookings.module.js';
 import { MailModule } from '../mail/mail.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
@@ -23,6 +24,7 @@ import { EvidenceService } from './evidence.service.js';
     StorageModule,
     SettingsModule,
     MailModule,
+    AdminActionsModule,
   ],
   controllers: [DisputesController, AdminDisputesController],
   providers: [

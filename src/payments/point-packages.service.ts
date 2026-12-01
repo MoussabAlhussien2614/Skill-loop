@@ -2,6 +2,8 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { z } from 'zod';
+import { changedFields } from '../admin-actions/admin-actions.constants.js';
+import { AdminActionsService } from '../admin-actions/admin-actions.service.js';
 import { AppException } from '../common/app.exception.js';
 import { PointPackage } from './point-package.entity.js';
 import {
@@ -23,6 +25,7 @@ export class PointPackagesService {
   constructor(
     @InjectRepository(PointPackage)
     private readonly packages: Repository<PointPackage>,
+    private readonly adminActions: AdminActionsService,
   ) {}
 
   /** GET /point-packages: active packages in display order (public). */
@@ -53,24 +56,59 @@ export class PointPackagesService {
     return rows.map(toAdminPointPackageResponse);
   }
 
-  /** POST /admin/point-packages. A taken code is 409 ALREADY_EXISTS (unique index, mapped by the error filter). */
+  /**
+   * POST /admin/point-packages. A taken code is 409 ALREADY_EXISTS (unique
+   * index, mapped by the error filter). Logged in admin_actions (ADM-11).
+   */
   async create(
+    adminId: string,
     input: CreatePointPackageInput,
   ): Promise<AdminPointPackageResponse> {
-    const saved = await this.packages.save(this.packages.create(input));
+    const saved = await this.packages.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(PointPackage);
+      const pkg = await repo.save(repo.create(input));
+      await this.adminActions.log(manager, {
+        adminId,
+        action: 'POINT_PACKAGE_CREATED',
+        targetType: 'point_package',
+        targetId: pkg.id,
+        details: { values: input },
+      });
+      return pkg;
+    });
     return toAdminPointPackageResponse(saved);
   }
 
-  /** PATCH /admin/point-packages/{id}. Past payments keep their own snapshot. */
+  /**
+   * PATCH /admin/point-packages/{id}. Past payments keep their own snapshot.
+   * Logs only the fields that changed.
+   */
   async update(
+    adminId: string,
     id: string,
     input: UpdatePointPackageInput,
   ): Promise<AdminPointPackageResponse> {
     if (!z.uuid().safeParse(id).success) throw notFound();
-    if (Object.keys(input).length > 0) {
-      const result = await this.packages.update({ id }, input);
-      if (!result.affected) throw notFound();
-    }
+    await this.packages.manager.transaction(async (manager) => {
+      const current = await manager.getRepository(PointPackage).findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!current) throw notFound();
+      const changes = changedFields(
+        current as unknown as Record<string, unknown>,
+        input,
+      );
+      if (Object.keys(changes).length === 0) return;
+      await manager.update(PointPackage, { id }, input);
+      await this.adminActions.log(manager, {
+        adminId,
+        action: 'POINT_PACKAGE_UPDATED',
+        targetType: 'point_package',
+        targetId: id,
+        details: { changes },
+      });
+    });
     const pkg = await this.packages.findOneBy({ id });
     if (!pkg) throw notFound();
     return toAdminPointPackageResponse(pkg);

@@ -17,6 +17,7 @@ import { ReviewsService } from '../src/reviews/reviews.service.js';
 import { Service } from '../src/services/service.entity.js';
 import { LocalStorageService } from '../src/storage/local-storage.service.js';
 import { User } from '../src/users/user.entity.js';
+import { adminActions } from './helpers/admin.js';
 import {
   mailConfigModule,
   MemoryMailTransport,
@@ -511,7 +512,7 @@ describe('Reviews (real database)', () => {
       await reviews.create(lina.id, second, { rating: 5, comment: null });
       expect(await rating(reem)).toEqual([3, 2]);
 
-      const hidden = await adminReviews.setHidden(harsh.id, true);
+      const hidden = await adminReviews.setHidden(boss.id, harsh.id, true);
       expect(hidden).toMatchObject({ id: harsh.id, isHidden: true });
       expect(await rating(reem)).toEqual([5, 1]);
       expect(await serviceRating()).toEqual([5, 1]);
@@ -523,13 +524,19 @@ describe('Reviews (real database)', () => {
       );
 
       // The same value again changes nothing.
-      await adminReviews.setHidden(harsh.id, true);
+      await adminReviews.setHidden(boss.id, harsh.id, true);
       expect(await rating(reem)).toEqual([5, 1]);
 
-      const shown = await adminReviews.setHidden(harsh.id, false);
+      const shown = await adminReviews.setHidden(boss.id, harsh.id, false);
       expect(shown.isHidden).toBe(false);
       expect(await rating(reem)).toEqual([3, 2]);
       expect(await serviceRating()).toEqual([3, 2]);
+
+      // ADM-11: one log row per real change (the repeat wrote none).
+      expect(await adminActions(dataSource)).toMatchObject([
+        { admin_id: boss.id, action: 'REVIEW_HIDDEN', target_id: harsh.id },
+        { admin_id: boss.id, action: 'REVIEW_UNHIDDEN', target_id: harsh.id },
+      ]);
     });
 
     it("hiding a provider's review recalculates only the receiver", async () => {
@@ -539,7 +546,7 @@ describe('Reviews (real database)', () => {
         comment: null,
       });
 
-      await adminReviews.setHidden(review.id, true);
+      await adminReviews.setHidden(boss.id, review.id, true);
 
       expect(await rating(samer)).toEqual([0, 0]);
       expect(await serviceRating()).toEqual([0, 0]);
@@ -547,10 +554,12 @@ describe('Reviews (real database)', () => {
 
     it('404 for an unknown or malformed review', async () => {
       expect(
-        await appError(() => adminReviews.setHidden(crypto.randomUUID(), true)),
+        await appError(() =>
+          adminReviews.setHidden(boss.id, crypto.randomUUID(), true),
+        ),
       ).toEqual({ status: 404, code: 'NOT_FOUND' });
       expect(
-        await appError(() => adminReviews.setHidden('nope', true)),
+        await appError(() => adminReviews.setHidden(boss.id, 'nope', true)),
       ).toEqual({ status: 404, code: 'NOT_FOUND' });
     });
   });

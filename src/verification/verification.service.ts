@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, Repository } from 'typeorm';
+import { AdminActionsService } from '../admin-actions/admin-actions.service.js';
 import { z } from 'zod';
 import { AppException } from '../common/app.exception.js';
 import { pageOf, skipTake, type Page } from '../common/pagination.js';
@@ -45,6 +46,7 @@ export class VerificationService {
     private readonly settings: SettingsService,
     private readonly mail: MailService,
     private readonly limiter: RateLimiter,
+    private readonly adminActions: AdminActionsService,
   ) {}
 
   // ---------------------------------------------------------------- member
@@ -185,6 +187,13 @@ export class VerificationService {
           manager,
           userId,
         );
+        await this.adminActions.log(manager, {
+          adminId,
+          action: 'BADGE_APPROVED',
+          targetType: 'verification_request',
+          targetId: id,
+          details: { userId, bonusPoints: bonus.granted ? bonus.points : 0 },
+        });
         return {
           user: await manager
             .getRepository(User)
@@ -207,14 +216,22 @@ export class VerificationService {
   ): Promise<AdminVerificationRequestResponse> {
     assertUuid(id);
     const reviewedAt = new Date();
-    const userId = await this.dataSource.transaction((manager) =>
-      this.decide(manager, id, {
+    const userId = await this.dataSource.transaction(async (manager) => {
+      const memberId = await this.decide(manager, id, {
         status: 'REJECTED',
         reviewReason: reason,
         reviewedBy: adminId,
         reviewedAt,
-      }),
-    );
+      });
+      await this.adminActions.log(manager, {
+        adminId,
+        action: 'BADGE_REJECTED',
+        targetType: 'verification_request',
+        targetId: id,
+        details: { userId: memberId, reason },
+      });
+      return memberId;
+    });
 
     const user = await this.dataSource
       .getRepository(User)
@@ -272,6 +289,13 @@ export class VerificationService {
             revokedAt,
           },
         );
+        await this.adminActions.log(manager, {
+          adminId,
+          action: 'BADGE_REMOVED',
+          targetType: 'user',
+          targetId: userId,
+          details: { requestId: approved.id, reason },
+        });
         return { user: locked, requestId: approved.id };
       },
     );

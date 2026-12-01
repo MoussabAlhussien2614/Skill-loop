@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { pageQuerySchema } from '../common/pagination.js';
+import { SUGGESTION_STATUSES } from './category-suggestion.entity.js';
 import {
   CATEGORY_ICONS,
   CATEGORY_SLUG_MAX,
@@ -9,8 +11,8 @@ import {
 
 /*
  * Category request bodies (OpenAPI v1.4.2: CategoryCreate, CategoryUpdate,
- * ApproveSuggestionRequest), ready for the admin routes (SRS 14.2), which are
- * not built yet. The slug is set once, on create or approve, and never again.
+ * ApproveSuggestionRequest, MergeSuggestionRequest) for the admin routes
+ * (SRS 14.2). The slug is set once, on create or approve, and never again.
  */
 
 export const categorySlugSchema = z
@@ -94,3 +96,13 @@ export const updateCategorySchema = z
   })
   .refine(maxNotBelowMin, maxNotBelowMinError);
 export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
+
+/** POST /admin/category-suggestions/{id}/merge (OpenAPI MergeSuggestionRequest). */
+export const mergeSuggestionSchema = z.strictObject({ categoryId: z.uuid() });
+export type MergeSuggestionInput = z.infer<typeof mergeSuggestionSchema>;
+
+/** GET /admin/category-suggestions: `status` (default PENDING) + page. */
+export const adminSuggestionsQuerySchema = pageQuerySchema.extend({
+  status: z.enum(SUGGESTION_STATUSES).default('PENDING'),
+});
+export type AdminSuggestionsQuery = z.infer<typeof adminSuggestionsQuerySchema>;

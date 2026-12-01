@@ -7,6 +7,7 @@ import { VerificationRequest } from '../src/verification/verification-request.en
 import { VerificationModule } from '../src/verification/verification.module.js';
 import { VerificationService } from '../src/verification/verification.service.js';
 import { WalletTransaction } from '../src/wallet/wallet-transaction.entity.js';
+import { adminActions } from './helpers/admin.js';
 import {
   insertUser,
   reloadUser,
@@ -182,6 +183,15 @@ describe('Verified badge (real database)', () => {
         reviewReason: REASON,
         reviewedBy: { id: admin.id },
       });
+      expect(await adminActions(dataSource)).toEqual([
+        {
+          admin_id: admin.id,
+          action: 'BADGE_REJECTED',
+          target_type: 'verification_request',
+          target_id: request.id,
+          details: { userId: member.id, reason: REASON },
+        },
+      ]);
       const reviewedAt = rejected.reviewedAt!;
       const expected = new Date(
         reviewedAt.getTime() + 7 * DAY_MS,
@@ -321,6 +331,34 @@ describe('Verified badge (real database)', () => {
       const [secondMail] = mail.to(member.email);
       expect(secondMail.subject).toBe('You have the verified badge');
       expect(secondMail.text).not.toContain('gift points'); // no second bonus
+
+      // ADM-11: each decision in the admin actions log, in order.
+      expect(await adminActions(dataSource)).toEqual([
+        {
+          admin_id: admin.id,
+          action: 'BADGE_APPROVED',
+          target_type: 'verification_request',
+          target_id: first.id,
+          details: { userId: member.id, bonusPoints: 100 },
+        },
+        {
+          admin_id: admin.id,
+          action: 'BADGE_REMOVED',
+          target_type: 'user',
+          target_id: member.id,
+          details: {
+            requestId: first.id,
+            reason: 'Profile links were removed.',
+          },
+        },
+        {
+          admin_id: admin.id,
+          action: 'BADGE_APPROVED',
+          target_type: 'verification_request',
+          target_id: second.id,
+          details: { userId: member.id, bonusPoints: 0 },
+        },
+      ]);
     });
 
     it('cannot remove a badge the member does not have: 409, unknown member 404', async () => {

@@ -18,6 +18,7 @@ import { PricingModule } from './pricing/pricing.module.js';
 import { ServicesModule } from './services/services.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { VerificationModule } from './verification/verification.module.js';
+import { AdminSuggestionsModule } from './admin-suggestions/admin-suggestions.module.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { WalletModule } from './wallet/wallet.module.js';
 
@@ -37,6 +38,7 @@ import { WalletModule } from './wallet/wallet.module.js';
     WalletModule,
     VerificationModule,
     AdminUsersModule,
+    AdminSuggestionsModule,
     PaymentsModule,
     // Development only: the fake gateway's checkout page. Not registered at all in production.
     ConditionalModule.registerWhen(FakeCheckoutModule, isFakeCheckoutEnabled),

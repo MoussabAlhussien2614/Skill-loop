@@ -17,6 +17,7 @@ import { Service } from '../src/services/service.entity.js';
 import { LocalStorageService } from '../src/storage/local-storage.service.js';
 import type { User } from '../src/users/user.entity.js';
 import { WalletTransaction } from '../src/wallet/wallet-transaction.entity.js';
+import { adminActions } from './helpers/admin.js';
 import { JPEG, PNG, SVG } from './helpers/images.js';
 import {
   mailConfigModule,
@@ -480,6 +481,21 @@ describe('Disputes (real database)', () => {
       });
       expect(await walletRows(reem.id)).toMatchObject([
         { type: 'DISPUTE_EARNING', availableChange: 40 },
+      ]);
+      // ADM-11: the decision is in the admin actions log.
+      expect(await adminActions(dataSource)).toEqual([
+        {
+          admin_id: boss.id,
+          action: 'DISPUTE_RESOLVED',
+          target_type: 'dispute',
+          target_id: disputeId,
+          details: {
+            bookingId,
+            decision: 'SPLIT',
+            receiverPercent: 60,
+            refundPoints: 60,
+          },
+        },
       ]);
       expect(
         (await reloadUser(dataSource, reem.id)).completedBookingsCount,

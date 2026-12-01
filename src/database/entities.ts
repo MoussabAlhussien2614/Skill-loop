@@ -1,3 +1,4 @@
+import { AdminAction } from '../admin-actions/admin-action.entity.js';
 import { EmailToken } from '../auth/email-token.entity.js';
 import { BookingEvent } from '../bookings/booking-event.entity.js';
 import { Booking } from '../bookings/booking.entity.js';
@@ -32,4 +33,5 @@ export const entities: Array<new () => object> = [
   BookingEvent,
   Dispute,
   Review,
+  AdminAction,
 ];

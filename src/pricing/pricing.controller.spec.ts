@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
+import { AdminActionsService } from '../admin-actions/admin-actions.service.js';
 import { configureApp } from '../app.setup.js';
 import { CategoriesService } from '../categories/categories.service.js';
 import { Category } from '../categories/category.entity.js';
@@ -37,6 +38,7 @@ describe('GET /pricing/quote', () => {
         PricingService,
         CategoriesService,
         SettingsService,
+        { provide: AdminActionsService, useValue: {} },
         { provide: getRepositoryToken(Category), useValue: { findOneBy } },
         {
           provide: getRepositoryToken(Setting),

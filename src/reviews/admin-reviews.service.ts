@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { z } from 'zod';
+import { AdminActionsService } from '../admin-actions/admin-actions.service.js';
 import { RatingsService } from './ratings.service.js';
 import { Review } from './review.entity.js';
 import {
@@ -16,6 +17,7 @@ export class AdminReviewsService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly ratings: RatingsService,
+    private readonly adminActions: AdminActionsService,
   ) {}
 
   /**
@@ -24,6 +26,7 @@ export class AdminReviewsService {
    * changes nothing.
    */
   async setHidden(
+    adminId: string,
     reviewId: string,
     isHidden: boolean,
   ): Promise<AdminReviewResponse> {
@@ -37,6 +40,13 @@ export class AdminReviewsService {
       if (review.isHidden === isHidden) return;
       await manager.update(Review, { id: reviewId }, { isHidden });
       await this.ratings.recalculate(manager, review);
+      await this.adminActions.log(manager, {
+        adminId,
+        action: isHidden ? 'REVIEW_HIDDEN' : 'REVIEW_UNHIDDEN',
+        targetType: 'review',
+        targetId: reviewId,
+        details: { bookingId: review.bookingId },
+      });
     });
     const review = (await this.dataSource.getRepository(Review).findOne({
       where: { id: reviewId },

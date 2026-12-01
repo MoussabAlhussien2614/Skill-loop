@@ -55,6 +55,8 @@ export const envSchema = z
         'STORAGE_SIGNING_KEY must be at least 32 characters (openssl rand -base64 32)',
       )
       .optional(),
+    // How many reverse proxies sit in front of the API (0 = none, so X-Forwarded-For is ignored).
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   })
   .superRefine((env, ctx) => {
     if (env.PAYMENT_FAKE_GATEWAY && env.NODE_ENV === 'production') {

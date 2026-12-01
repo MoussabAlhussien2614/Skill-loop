@@ -122,6 +122,19 @@ describe('Services routes (e2e)', () => {
       });
     });
 
+    it('400 VALIDATION_ERROR naming an unknown key in the body (strict body)', async () => {
+      const res = await http()
+        .post('/api/v1/services')
+        .set(auth)
+        .send({ ...sessionBody, color: 'red' })
+        .expect(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(res.body.error.details[0]).toEqual({
+        field: 'color',
+        message: 'Unknown field',
+      });
+    });
+
     it('401 UNAUTHENTICATED without a token', async () => {
       const res = await http()
         .post('/api/v1/services')

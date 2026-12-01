@@ -113,7 +113,7 @@ export class HttpErrorFilter implements ExceptionFilter {
         status,
         'VALIDATION_ERROR',
         'Some fields are invalid',
-        body.message.map(toDetail),
+        body.message.flatMap(toDetails),
       );
     }
 
@@ -150,6 +150,20 @@ export class HttpErrorFilter implements ExceptionFilter {
   private pgCode(error: QueryFailedError): string {
     return (error.driverError as { code?: string } | undefined)?.code ?? '';
   }
+}
+
+/**
+ * Zod's unknown-key message has no "path: " in front ('Unrecognized key: "foo"',
+ * 'Unrecognized keys: "a", "b"'), but the contract needs a field on every
+ * detail: one detail per key. Any other message goes through toDetail.
+ */
+function toDetails(entry: string): ErrorDetail[] {
+  const unknown = /^Unrecognized keys?: (.+)$/s.exec(entry);
+  if (unknown) {
+    const keys = [...unknown[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+    if (keys.length > 0) return keys.map((field) => ({ field, message: 'Unknown field' }));
+  }
+  return [toDetail(entry)];
 }
 
 /** "address.city: Invalid input" -> { field: "address.city", message: "Invalid input" } */

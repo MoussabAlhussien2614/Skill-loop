@@ -82,7 +82,9 @@ export class WalletHistoryService {
   }
 }
 
-function toTransaction(row: WalletTransaction): WalletTransactionResponse {
+export function toTransaction(
+  row: WalletTransaction,
+): WalletTransactionResponse {
   return {
     id: row.id,
     type: row.type,

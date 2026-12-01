@@ -14,7 +14,8 @@ export class ProfileTables1796149097030 implements MigrationInterface {
         await queryRunner.query(
             `INSERT INTO "settings" ("key", "value", "description") VALUES
         ('limits.max_profile_categories', '10', 'Most categories on a member profile (PROF-03)'),
-        ('limits.max_links', '10', 'Most links on a member profile (PROF-05)')`,
+        ('limits.max_links', '10', 'Most links on a member profile (PROF-05)')
+        ON CONFLICT ("key") DO NOTHING`,
         );
     }
 

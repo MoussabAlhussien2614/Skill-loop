@@ -32,6 +32,18 @@ export class UsersService {
     await manager.update(User, { id: userId }, { ratingAvg, ratingCount });
   }
 
+  /**
+   * Suspends or unsuspends a member (ADM-05), in the caller's transaction.
+   * Called by the admin members module, which checks the rules and logs it.
+   */
+  async setSuspension(
+    manager: EntityManager,
+    userId: string,
+    state: Pick<User, 'status' | 'suspendedReason' | 'suspendedAt'>,
+  ): Promise<void> {
+    await manager.update(User, { id: userId }, state);
+  }
+
   findByEmailWithPassword(email: string): Promise<User | null> {
     return this.users
       .createQueryBuilder('user')

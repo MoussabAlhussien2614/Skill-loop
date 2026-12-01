@@ -72,4 +72,14 @@ describe('envSchema: fake payment gateway (development only)', () => {
     expect(envSchema.parse({ ...fake, MAIL_TIME_ZONE: 'Asia/Amman' }).MAIL_TIME_ZONE).toBe('Asia/Amman');
     expect(envSchema.safeParse({ ...fake, MAIL_TIME_ZONE: 'Mars/Base' }).success).toBe(false);
   });
+
+    it('defaults TRUST_PROXY_HOPS to 0 and reads a number', () => {
+    expect(envSchema.parse(valid).TRUST_PROXY_HOPS).toBe(0);
+    expect(envSchema.parse({ ...valid, TRUST_PROXY_HOPS: '2' }).TRUST_PROXY_HOPS).toBe(2);
+  });
+
+  it('rejects a negative or huge TRUST_PROXY_HOPS', () => {
+    expect(envSchema.safeParse({ ...valid, TRUST_PROXY_HOPS: '-1' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...valid, TRUST_PROXY_HOPS: '50' }).success).toBe(false);
+  });
 });

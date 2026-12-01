@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { phoneField } from '../common/fields.js';
 
 const emailField = z.email().max(255).transform((value) => value.toLowerCase());
 
@@ -13,7 +14,7 @@ export const registerSchema = z
   .strictObject({
     fullName: z.string().trim().min(3).max(100),
     email: emailField,
-    phone: z.string().regex(/^\+[1-9]\d{7,14}$/, { error: 'Phone must be in international format, like +962791234567' }),
+    phone: phoneField,
     password: passwordRules,
     passwordConfirmation: z.string(),
   })

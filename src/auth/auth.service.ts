@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, IsNull, QueryFailedError, Repository } from 'typeorm';
+import { DataSource, IsNull, Repository } from 'typeorm';
 import { AppException } from '../common/app.exception.js';
 import type { Language } from '../mail/mail-templates.js';
 import { MailService } from '../mail/mail.service.js';
@@ -18,6 +18,7 @@ import { ForgotPasswordLimiter } from './forgot-password.limiter.js';
 import { RateLimiter } from '../common/rate-limiter.js';
 import { ConfigService } from '@nestjs/config';
 import { Env } from '../config/env.validation.js';
+import { isUniqueViolation } from '../common/db-errors.js';
 
 @Injectable()
 export class AuthService {
@@ -194,8 +195,4 @@ export class AuthService {
 
     await this.users.update({ id: user.id }, { passwordHash: await this.passwords.hash(input.newPassword) });
   }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return error instanceof QueryFailedError && (error.driverError as { code?: string } | undefined)?.code === '23505';
 }

@@ -1,5 +1,6 @@
 import {
   bookingAcceptedContent,
+  bookingCancelledBySuspensionContent,
   bookingCancelledContent,
   bookingCompletedContent,
   bookingRequestedContent,
@@ -112,5 +113,31 @@ describe('booking emails (SRS 13.2)', () => {
         new MailDates('Asia/Amman'),
       ).text,
     ).toContain('with Reem is on 2026-12-02 20:00 Asia/Amman');
+  });
+
+  it('cancelled by a suspension (SRS 9.5): the reason, and the refund for the receiver only', () => {
+    const receiver = bookingCancelledBySuspensionContent(
+      'en',
+      'Samer',
+      booking,
+      true,
+      URL,
+    );
+    expect(receiver.subject).toBe('Booking cancelled');
+    expect(receiver.text).toContain(
+      "because the other member's account was suspended",
+    );
+    expect(receiver.text).toContain('155 points are back');
+
+    const provider = bookingCancelledBySuspensionContent(
+      'ar',
+      'ريم',
+      booking,
+      false,
+      URL,
+    );
+    expect(provider.text).toContain('لأن حساب الطرف الآخر أُوقف');
+    expect(provider.text).not.toContain('155');
+    expect(provider.html).toContain('Logo &lt;b&gt;design&lt;/b&gt;');
   });
 });

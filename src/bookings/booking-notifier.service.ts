@@ -50,6 +50,39 @@ export class BookingNotifier {
     }
   }
 
+  /**
+   * A PENDING booking cancelled because `suspendedUserId` was suspended: only
+   * the other side is told (the suspended member can't log in). Call as
+   * `void`, after commit. Never throws.
+   */
+  async sendSuspensionCancel(
+    bookingId: string,
+    suspendedUserId: string,
+  ): Promise<void> {
+    try {
+      const booking = (await this.dataSource.getRepository(Booking).findOne({
+        where: { id: bookingId },
+        relations: { receiver: true, provider: true },
+      })) as BookingWithSides | null;
+      if (!booking) return;
+      const receiverSuspended = booking.receiverId === suspendedUserId;
+      await this.mail.sendBookingCancelledBySuspension(
+        receiverSuspended ? booking.provider : booking.receiver,
+        {
+          id: booking.id,
+          serviceTitle: booking.serviceTitle,
+          pricePoints: booking.pricePoints,
+        },
+        !receiverSuspended, // the receiver got the points back
+      );
+    } catch (error) {
+      this.logger.error(
+        'Booking email (suspension) failed',
+        error instanceof Error ? error.stack : error,
+      );
+    }
+  }
+
   private async deliver(booking: BookingWithSides, notice: BookingNotice) {
     const { receiver, provider } = booking;
     const info: BookingMail = {

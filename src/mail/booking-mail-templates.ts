@@ -162,6 +162,38 @@ export function bookingCancelledContent(
   });
 }
 
+/**
+ * The other side of a PENDING booking cancelled because a member was
+ * suspended (SRS 9.5, FLOWS 18). The receiver also hears about the refund.
+ */
+export function bookingCancelledBySuspensionContent(
+  lang: Language,
+  name: string,
+  booking: BookingMailInfo,
+  refunded: boolean,
+  url: string,
+): MailContent {
+  const lines = [
+    lang === 'ar'
+      ? `أُلغي الحجز «${booking.serviceTitle}» لأن حساب الطرف الآخر أُوقف.`
+      : `The booking "${booking.serviceTitle}" was cancelled because the other member's account was suspended.`,
+  ];
+  if (refunded) {
+    lines.push(
+      lang === 'ar'
+        ? `أعدنا ${booking.pricePoints} نقطة إلى رصيدك المتاح.`
+        : `${booking.pricePoints} points are back in your available balance.`,
+    );
+  }
+  return renderNotice(lang, {
+    subject: lang === 'ar' ? 'تم إلغاء الحجز' : 'Booking cancelled',
+    greeting: greet(lang, name),
+    lines,
+    button: button(lang),
+    url,
+  });
+}
+
 /** To both sides, before the agreed date (9.9). */
 export function sessionReminderContent(
   lang: Language,

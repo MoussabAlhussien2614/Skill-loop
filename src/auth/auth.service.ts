@@ -16,6 +16,8 @@ import { RefreshTokenService } from './refresh-token.service.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
 import { ForgotPasswordLimiter } from './forgot-password.limiter.js';
 import { RateLimiter } from '../common/rate-limiter.js';
+import { ConfigService } from '@nestjs/config';
+import { Env } from '../config/env.validation.js';
 
 @Injectable()
 export class AuthService {
@@ -32,11 +34,17 @@ export class AuthService {
     private readonly attempts: LoginAttemptsService,
     private readonly recoveryLimiter: ForgotPasswordLimiter,
     private readonly limiter: RateLimiter,
+    private readonly config: ConfigService<Env, true>,
   ) { }
 
   /** AUTH-01, AUTH-02: create the account, send the verification email, log the member in. */
   async register(input: RegisterInput, ip: string, language: Language, userAgent: string | null) {
-    this.limiter.hit('register', ip, 10, 60 * 60 * 1000);
+    this.limiter.hit(
+      'register',
+      ip,
+      this.config.get('REGISTER_LIMIT_PER_HOUR', { infer: true }),
+      60 * 60 * 1000
+    );
     await this.assertAvailable(input.email, input.phone);
     const passwordHash = await this.passwords.hash(input.password);
     const { userId, verifyToken } = await this.createAccount(input, passwordHash, language);

@@ -15,6 +15,8 @@ import { User } from '../users/user.entity.js';
 import { VerificationRequest } from '../verification/verification-request.entity.js';
 import { GiftGrant } from '../wallet/gift-grant.entity.js';
 import { WalletTransaction } from '../wallet/wallet-transaction.entity.js';
+import { UserCategory } from '../profile/user-category.entity.js';
+import { UserLink } from '../profile/user-link.entity.js';
 
 export const entities: Array<new () => object> = [
   User,
@@ -34,4 +36,6 @@ export const entities: Array<new () => object> = [
   Dispute,
   Review,
   AdminAction,
+  UserCategory,
+  UserLink,
 ];

@@ -66,13 +66,6 @@ export const SETTING_KEYS = Object.keys(SETTINGS_SHAPE) as SettingKey[];
 export const settingsSchema = z.strictObject(SETTINGS_SHAPE);
 export type SettingsResponse = z.infer<typeof settingsSchema>;
 
-/**
- * OpenAPI `SettingsUpdate`: only the keys to change. An unknown key is a 400
- * that names it (`details[].field`), not a nameless "unrecognized keys".
- */
-export const settingsUpdateSchema = z
-  .object(SETTINGS_SHAPE)
-  .partial()
-  // Not z.never(): Zod treats that like strict mode (one nameless issue).
-  .catchall(z.unknown().refine(() => false, 'Unknown setting'));
+/** OpenAPI `SettingsUpdate`: only the keys to change; an unknown key is a 400 naming it. */
+export const settingsUpdateSchema = settingsSchema.partial();
 export type SettingsUpdateInput = z.infer<typeof settingsUpdateSchema>;

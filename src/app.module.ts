@@ -1,11 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConditionalModule } from '@nestjs/config';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BookingsModule } from './bookings/bookings.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { CoreModule } from './core/core.module.js';
+import { HealthController } from './health/health.controller.js';
 import { DisputesModule } from './disputes/disputes.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
 import { MatchingModule } from './matching/matching.module.js';
@@ -42,7 +41,6 @@ import { WalletModule } from './wallet/wallet.module.js';
     // Development only: the fake gateway's checkout page. Not registered at all in production.
     ConditionalModule.registerWhen(FakeCheckoutModule, isFakeCheckoutEnabled),
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [HealthController],
 })
 export class AppModule {}

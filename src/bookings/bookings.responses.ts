@@ -1,6 +1,11 @@
 import type { ServiceType } from '../pricing/pricing.constants.js';
 import type { User } from '../users/user.entity.js';
-import { toUserSummary, type UserSummary } from '../users/user-summary.js';
+import {
+  toAdminPerson,
+  toUserSummary,
+  type AdminPerson,
+  type UserSummary,
+} from '../users/user-summary.js';
 import type { BookingEvent } from './booking-event.entity.js';
 import type { Booking } from './booking.entity.js';
 import {
@@ -227,5 +232,60 @@ export function toBookingListItem(
     ...countdowns(booking),
     createdAt: booking.createdAt,
     updatedAt: booking.updatedAt,
+  };
+}
+
+/** OpenAPI `AdminBookingListItem` (ADM-09): both sides as `UserSummary`. */
+export interface AdminBookingListItemResponse {
+  id: string;
+  status: BookingStatus;
+  serviceTitle: string;
+  serviceType: ServiceType;
+  pricePoints: number;
+  receiver: UserSummary;
+  provider: UserSummary;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * OpenAPI `AdminBookingDetails` (ADM-09): every booking field, both sides
+ * with their contacts, the dispute and the history. Read-only, so no
+ * `allowedActions`.
+ */
+export interface AdminBookingDetailsResponse extends BookingCoreResponse {
+  receiver: AdminPerson;
+  provider: AdminPerson;
+  disputeId: string | null;
+  events: BookingEventResponse[];
+}
+
+export function toAdminBookingListItem(
+  booking: BookingWithSides,
+): AdminBookingListItemResponse {
+  return {
+    id: booking.id,
+    status: booking.status,
+    serviceTitle: booking.serviceTitle,
+    serviceType: booking.serviceType,
+    pricePoints: booking.pricePoints,
+    receiver: toUserSummary(booking.receiver),
+    provider: toUserSummary(booking.provider),
+    createdAt: booking.createdAt,
+    updatedAt: booking.updatedAt,
+  };
+}
+
+export function toAdminBookingDetails(
+  booking: BookingWithSides,
+  events: Array<BookingEvent & { actor?: User | null }>,
+  disputeId: string | null,
+): AdminBookingDetailsResponse {
+  return {
+    ...toBookingCore(booking),
+    receiver: toAdminPerson(booking.receiver),
+    provider: toAdminPerson(booking.provider),
+    disputeId,
+    events: events.map(toEvent),
   };
 }

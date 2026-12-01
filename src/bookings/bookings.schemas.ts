@@ -8,6 +8,14 @@ import { BOOKING_STATUSES } from './bookings.constants.js';
  * DeliverRequest, RequestChangesRequest and the GET /bookings query).
  */
 
+/** GET /admin/bookings (ADM-09): `userId` matches either side. */
+export const adminBookingsSchema = pageQuerySchema.extend({
+  status: z.enum(BOOKING_STATUSES).optional(),
+  userId: z.uuid().optional(),
+  serviceId: z.uuid().optional(),
+});
+export type AdminBookingsQuery = z.infer<typeof adminBookingsSchema>;
+
 /** Bodies whose fields are all optional may be sent empty or not at all. */
 const optionalBody = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => value ?? {}, schema);

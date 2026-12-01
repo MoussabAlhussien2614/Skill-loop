@@ -33,5 +33,6 @@ import { EvidenceService } from './evidence.service.js';
     EvidenceService,
     DisputeNotifier,
   ],
+  exports: [AdminDisputesService],
 })
 export class DisputesModule {}

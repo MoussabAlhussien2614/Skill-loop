@@ -68,6 +68,14 @@ export class WalletHistoryService {
     return pageOf(rows.map(toTransaction), total, query);
   }
 
+  /** Dashboard `pointsInCirculation` (ADM-01): available + held points of every account. */
+  async pointsInCirculation(): Promise<number> {
+    const [row] = (await this.dataSource.query(
+      `SELECT COALESCE(SUM("points_available" + "points_held"), 0)::bigint AS "total" FROM "users"`,
+    )) as Array<{ total: string }>;
+    return Number(row.total);
+  }
+
   /** The member's last transactions, newest first (admin member details). */
   async recent(
     userId: string,

@@ -15,6 +15,7 @@ import { PaymentGateway } from '../src/payments/gateway/payment-gateway.js';
 import { Payment } from '../src/payments/payment.entity.js';
 import { PointPackage } from '../src/payments/point-package.entity.js';
 import type { User } from '../src/users/user.entity.js';
+import { adminActions } from './helpers/admin.js';
 import { MemoryMailTransport } from './helpers/memory-mail.js';
 import { insertUser, resetDatabase } from './helpers/test-db.js';
 
@@ -288,6 +289,26 @@ describe('Points routes: payments and packages (e2e)', () => {
         .set(memberAuth)
         .expect(200);
       expect(payment.body).toMatchObject({ points: 220, priceCents: 2000 });
+
+      // ADM-11: both writes are in the admin actions log.
+      expect(await adminActions(dataSource)).toMatchObject([
+        {
+          action: 'POINT_PACKAGE_CREATED',
+          target_type: 'point_package',
+          target_id: created.body.id,
+          details: { values: { code: 'MEGA', points: 1500 } },
+        },
+        {
+          action: 'POINT_PACKAGE_UPDATED',
+          target_id: STARTER,
+          details: {
+            changes: {
+              points: { before: 220, after: 250 },
+              priceCents: { before: 2000, after: 2200 },
+            },
+          },
+        },
+      ]);
     });
 
     it('409 ALREADY_EXISTS for a taken code, 400 for bad input, 404 for a missing or malformed id, 403 for a member', async () => {
@@ -304,6 +325,7 @@ describe('Points routes: payments and packages (e2e)', () => {
         })
         .expect(409);
       expect(taken.body.error.code).toBe('ALREADY_EXISTS');
+      expect(await adminActions(dataSource)).toEqual([]); // rolled back with it
 
       await http()
         .patch(`/api/v1/admin/point-packages/${STARTER}`)

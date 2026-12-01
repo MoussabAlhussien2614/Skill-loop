@@ -9,7 +9,7 @@ function serviceWith(rows: Record<string, unknown>): SettingsService {
         key in rows ? ({ key, value: rows[key] } as Setting) : null,
       ),
   };
-  return new SettingsService(repo as never);
+  return new SettingsService(repo as never, {} as never);
 }
 
 describe('SettingsService', () => {

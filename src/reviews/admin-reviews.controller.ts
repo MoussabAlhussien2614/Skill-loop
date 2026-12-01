@@ -1,4 +1,5 @@
 import { Body, Controller, Param, Patch } from '@nestjs/common';
+import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
 import { RequireAdmin } from '../auth/guards/index.js';
 import { AdminReviewsService } from './admin-reviews.service.js';
 import type { AdminReviewResponse } from './reviews.responses.js';
@@ -15,9 +16,10 @@ export class AdminReviewsController {
 
   @Patch(':id')
   setVisibility(
+    @CurrentAuthUser() admin: AuthUser,
     @Param('id') id: string,
     @Body({ schema: reviewVisibilitySchema }) body: ReviewVisibilityInput,
   ): Promise<AdminReviewResponse> {
-    return this.reviews.setHidden(id, body.isHidden);
+    return this.reviews.setHidden(admin.id, id, body.isHidden);
   }
 }

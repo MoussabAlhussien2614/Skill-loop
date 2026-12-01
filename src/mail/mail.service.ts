@@ -7,6 +7,10 @@ import {
   disputeResolvedContent,
   type DisputeReasonCode,
 } from './dispute-mail-templates.js';
+import {
+  suggestionDecidedContent,
+  type SuggestionDecision,
+} from './category-mail-templates.js';
 import { MailDates } from './mail-dates.js';
 import {
   bookingAcceptedContent,
@@ -91,6 +95,22 @@ export class MailService {
         user.fullName,
         points,
         `${this.appUrl}/wallet`,
+      ),
+    );
+  }
+
+  /** Category suggestion approved or merged; their services moved (SRS 13.2, CAT-05). */
+  sendSuggestionDecided(
+    user: MailRecipient,
+    info: SuggestionDecision,
+  ): Promise<void> {
+    return this.deliver(
+      user.email,
+      suggestionDecidedContent(
+        user.language,
+        user.fullName,
+        info,
+        `${this.appUrl}/me/services`,
       ),
     );
   }

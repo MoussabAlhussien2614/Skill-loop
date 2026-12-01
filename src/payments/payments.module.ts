@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AdminActionsModule } from '../admin-actions/admin-actions.module.js';
 import { RateLimiter } from '../common/rate-limiter.js';
 import type { Env } from '../config/env.validation.js';
 import { MailModule } from '../mail/mail.module.js';
@@ -51,6 +52,7 @@ function paymentGatewayFactory(
     WalletModule,
     SettingsModule,
     MailModule,
+    AdminActionsModule,
   ],
   controllers: [
     PointPackagesController,

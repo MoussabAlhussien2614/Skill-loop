@@ -14,6 +14,7 @@ import { Disputes1796047597595 } from './1796047597595-Disputes.js';
 import { Reviews1796055742707 } from './1796055742707-Reviews.js';
 import { MatchingSettings1796068394800 } from './1796068394800-MatchingSettings.js';
 import { CategoriesFigma1796117538053 } from './1796117538053-CategoriesFigma.js';
+import { AdminCatalog1796142285554 } from './1796142285554-AdminCatalog.js';
 
 /**
  * Every migration, oldest first. After `npm run migration:generate`, import
@@ -35,4 +36,5 @@ export const migrations: Array<new () => MigrationInterface> = [
   Reviews1796055742707,
   MatchingSettings1796068394800,
   CategoriesFigma1796117538053,
+  AdminCatalog1796142285554,
 ];

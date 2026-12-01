@@ -119,3 +119,23 @@ export const myServicesSchema = pageQuerySchema.extend({
   status: z.enum(SERVICE_STATUSES).optional(),
 });
 export type MyServicesQuery = z.infer<typeof myServicesSchema>;
+
+/** GET /admin/services (ADM-07): every status, any provider or category. */
+export const adminServicesSchema = pageQuerySchema.extend({
+  q: z
+    .string()
+    .trim()
+    .max(100)
+    .optional()
+    .transform((value) => value || undefined),
+  status: z.enum(SERVICE_STATUSES).optional(),
+  categoryId: z.uuid().optional(),
+  providerId: z.uuid().optional(),
+});
+export type AdminServicesQuery = z.infer<typeof adminServicesSchema>;
+
+/** POST /admin/services/{id}/archive (OpenAPI ArchiveRequest). */
+export const archiveServiceSchema = z.strictObject({
+  reason: z.string().trim().min(5).max(300),
+});
+export type ArchiveServiceInput = z.infer<typeof archiveServiceSchema>;

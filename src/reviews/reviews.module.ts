@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AdminActionsModule } from '../admin-actions/admin-actions.module.js';
 import { BookingsModule } from '../bookings/bookings.module.js';
 import { ServicesModule } from '../services/services.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
@@ -23,6 +24,7 @@ import { ReviewsService } from './reviews.service.js';
     ServicesModule,
     UsersModule,
     SettingsModule,
+    AdminActionsModule,
   ],
   controllers: [ReviewsController, AdminReviewsController],
   providers: [ReviewsService, AdminReviewsService, RatingsService],

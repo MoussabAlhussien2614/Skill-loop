@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { z } from 'zod';
+import { AdminActionsService } from '../admin-actions/admin-actions.service.js';
 import { BookingTransitions } from '../bookings/booking-transitions.service.js';
 import type { BookingWithSides } from '../bookings/bookings.responses.js';
 import { BookingsService } from '../bookings/bookings.service.js';
@@ -39,6 +40,7 @@ export class AdminDisputesService {
     private readonly settings: SettingsService,
     private readonly evidence: EvidenceService,
     private readonly notifier: DisputeNotifier,
+    private readonly adminActions: AdminActionsService,
   ) {}
 
   /** GET /admin/disputes: OPEN oldest first (the queue), RESOLVED newest first. */
@@ -139,6 +141,18 @@ export class AdminDisputesService {
           resolvedAt: now,
         },
       );
+      await this.adminActions.log(manager, {
+        adminId,
+        action: 'DISPUTE_RESOLVED',
+        targetType: 'dispute',
+        targetId: disputeId,
+        details: {
+          bookingId: booking.id,
+          decision: input.decision,
+          receiverPercent: input.receiverPercent,
+          refundPoints: refund,
+        },
+      });
     });
 
     void this.notifier.resolved(disputeId);

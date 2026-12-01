@@ -159,7 +159,7 @@ describe('Admin settings (e2e, ADM-10)', () => {
       .send({ 'welcome.points': 5 })
       .expect(400);
     expect(unknown.body.error.details).toEqual([
-      { field: 'welcome.points', message: 'Unknown setting' },
+      { field: 'welcome.points', message: 'Unknown field' },
     ]);
 
     const res = await http()

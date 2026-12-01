@@ -52,6 +52,30 @@ describe('HttpErrorFilter', () => {
     });
   });
 
+  it('gives each unknown key its own detail with a field (contract Error)', () => {
+    const details = (messages: string[]) =>
+      (
+        run(new BadRequestException(messages)).body as {
+          error: { details: unknown[] };
+        }
+      ).error.details;
+
+    expect(details(['Unrecognized key: "foo"'])).toEqual([
+      { field: 'foo', message: 'Unknown field' },
+    ]);
+    expect(details(['Unrecognized keys: "a", "welcome.points"'])).toEqual([
+      { field: 'a', message: 'Unknown field' },
+      { field: 'welcome.points', message: 'Unknown field' },
+    ]);
+    // "path: message" is unchanged, next to an unknown key.
+    expect(
+      details(['phone: Phone number is invalid', 'Unrecognized key: "x"']),
+    ).toEqual([
+      { field: 'phone', message: 'Phone number is invalid' },
+      { field: 'x', message: 'Unknown field' },
+    ]);
+  });
+
   it('maps built-in exceptions by status', () => {
     expect(run(new NotFoundException()).body).toMatchObject({
       error: { code: 'NOT_FOUND' },

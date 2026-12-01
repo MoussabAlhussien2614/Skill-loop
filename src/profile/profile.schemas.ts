@@ -23,3 +23,21 @@ export const updateMeSchema = z.strictObject({
     language: z.enum(['ar', 'en']).optional(),
 });
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;
+
+const linkName = z.string().trim().min(2).max(40);
+const linkUrl = z
+    .url()
+    .max(500)
+    .refine((value) => value.toLowerCase().startsWith('https://'), {
+        error: 'Link must start with https://',
+    });
+
+export const createLinkSchema = z.strictObject({ name: linkName, url: linkUrl });
+export type CreateLinkInput = z.infer<typeof createLinkSchema>;
+
+/** Send only what changes. */
+export const updateLinkSchema = z.strictObject({
+    name: linkName.optional(),
+    url: linkUrl.optional(),
+});
+export type UpdateLinkInput = z.infer<typeof updateLinkSchema>;

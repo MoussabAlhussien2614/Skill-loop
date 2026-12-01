@@ -9,11 +9,12 @@ describe('CategoriesService.listActive', () => {
     const find = vi.fn().mockResolvedValue([
       {
         id: 'c1',
-        nameAr: 'لغات',
+        nameAr: 'اللغات',
         nameEn: 'Languages',
-        icon: null,
+        slug: 'languages',
+        icon: 'languages',
         isOther: false,
-        sortOrder: 1,
+        sortOrder: 3,
         baseRate: 20,
         basePoints: 40,
         minPoints: 10,
@@ -33,11 +34,12 @@ describe('CategoriesService.listActive', () => {
     expect(result).toEqual([
       {
         id: 'c1',
-        nameAr: 'لغات',
+        nameAr: 'اللغات',
         nameEn: 'Languages',
-        icon: null,
+        slug: 'languages',
+        icon: 'languages',
         isOther: false,
-        sortOrder: 1,
+        sortOrder: 3,
       },
     ]);
     expect(find).toHaveBeenCalledWith(

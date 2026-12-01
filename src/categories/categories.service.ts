@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import type { CategoryIcon } from './categories.constants.js';
 import { Category } from './category.entity.js';
 
 /** What GET /categories shows: the OpenAPI `Category` schema, no pricing factors. */
@@ -8,7 +9,9 @@ export interface CategoryResponse {
   id: string;
   nameAr: string;
   nameEn: string;
-  icon: string | null;
+  /** Stable id for links (v1.4.2). */
+  slug: string;
+  icon: CategoryIcon;
   isOther: boolean;
   sortOrder: number;
 }
@@ -27,6 +30,7 @@ export class CategoriesService {
         id: true,
         nameAr: true,
         nameEn: true,
+        slug: true,
         icon: true,
         isOther: true,
         sortOrder: true,
@@ -61,6 +65,7 @@ export function toCategoryResponse(category: Category): CategoryResponse {
     id: category.id,
     nameAr: category.nameAr,
     nameEn: category.nameEn,
+    slug: category.slug,
     icon: category.icon,
     isOther: category.isOther,
     sortOrder: category.sortOrder,

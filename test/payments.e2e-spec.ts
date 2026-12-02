@@ -41,7 +41,7 @@ describe('Buying points (real database, HTTP)', () => {
 
   beforeAll(async () => {
     for (const [key, value] of Object.entries({
-      PAYMENT_FAKE_GATEWAY: 'true',
+      PAYMENT_MODE: 'simulated',
       PAYMENT_WEBHOOK_SECRET: SECRET,
       APP_URL: FRONTEND,
       JWT_SECRET:
@@ -228,7 +228,7 @@ describe('Buying points (real database, HTTP)', () => {
         paidAt: null,
       });
       expect(checkoutUrl).toBe(
-        `http://localhost:3000/api/v1/dev/fake-checkout/${reference}`,
+        `http://localhost:3000/api/v1/payments/simulated-checkout/${reference}`,
       );
       const row = await paymentRow(payment.id);
       expect(row.gateway).toBe('fake');
@@ -569,39 +569,129 @@ describe('Buying points (real database, HTTP)', () => {
     });
   });
 
-  describe('fake checkout page (development only)', () => {
-    it('shows the payment, and Pay sends a signed webhook then returns to the site', async () => {
+  describe('simulated checkout (PAYMENT_MODE=simulated)', () => {
+    const checkout = (reference: string, action = '') =>
+      `/api/v1/payments/simulated-checkout/${reference}${action}`;
+    const WARNING_AR = 'دفع تجريبي: لن يُخصم أي مبلغ حقيقي.';
+    const WARNING_EN = 'Simulated payment: no real money is charged.';
+
+    it('GET: the page with the warning in Arabic and English, and Pay / Fail', async () => {
+      const user = await insertUser(dataSource);
+      const { reference } = await buy(user);
+
+      const page = await http().get(checkout(reference)).expect(200);
+      expect(page.headers['content-type']).toMatch(/^text\/html/);
+      expect(page.text).toContain(WARNING_AR);
+      expect(page.text).toContain(WARNING_EN);
+      expect(page.text).toContain('220 points');
+      expect(page.text).toContain('20.00 USD');
+      expect(page.text).toContain(`action="${reference}/pay"`);
+      expect(page.text).toContain(`action="${reference}/fail"`);
+    });
+
+    it('Pay: 303 back to the site, PAID, points once, a receipt that says simulated; 409 the second time', async () => {
       const user = await insertUser(dataSource);
       const { payment, reference } = await buy(user, STARTER, '/services/abc');
 
-      const page = await http()
-        .get(`/api/v1/dev/fake-checkout/${reference}`)
-        .expect(200);
-      expect(page.text).toContain('220 points');
-      expect(page.text).toContain('20.00 USD');
-
-      const res = await http()
-        .post(`/api/v1/dev/fake-checkout/${reference}/pay`)
-        .expect(303);
+      const res = await http().post(checkout(reference, '/pay')).expect(303);
       expect(res.headers.location).toBe(
         `${FRONTEND}/services/abc?paymentId=${payment.id}`,
       );
       expect((await paymentRow(payment.id)).status).toBe('PAID');
       expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      const [receipt] = mail.to(user.email);
+      expect(receipt.text).toContain(
+        'This was a simulated payment: no real money was charged.',
+      );
+
+      const again = await http().post(checkout(reference, '/pay')).expect(409);
+      expect(again.body.error.code).toBe('INVALID_STATE_TRANSITION');
+      expect(await purchases(user.id)).toHaveLength(1);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      // The page no longer offers the buttons.
+      const page = await http().get(checkout(reference)).expect(200);
+      expect(page.text).not.toContain('/pay"');
     });
 
-    it('Fail marks the payment FAILED and returns to the wallet by default', async () => {
+    it('Pay pressed twice at once: one 303, one 409, the points once', async () => {
+      const user = await insertUser(dataSource);
+      const { reference } = await buy(user);
+
+      const statuses = (
+        await Promise.all([
+          http().post(checkout(reference, '/pay')),
+          http().post(checkout(reference, '/pay')),
+        ])
+      )
+        .map((r) => r.status)
+        .sort((a, b) => a - b);
+      expect(statuses).toEqual([303, 409]);
+      expect(await purchases(user.id)).toHaveLength(1);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+    });
+
+    it('Fail: 303 to the wallet, FAILED, an email that says simulated; 409 the second time', async () => {
       const user = await insertUser(dataSource);
       const { payment, reference } = await buy(user);
 
-      const res = await http()
-        .post(`/api/v1/dev/fake-checkout/${reference}/fail`)
-        .expect(303);
-
+      const res = await http().post(checkout(reference, '/fail')).expect(303);
       expect(res.headers.location).toBe(
         `${FRONTEND}/wallet?paymentId=${payment.id}`,
       );
       expect((await paymentRow(payment.id)).status).toBe('FAILED');
+      expect(mail.to(user.email)[0].text).toContain(
+        'This was a simulated payment: no real money was charged.',
+      );
+
+      const again = await http().post(checkout(reference, '/fail')).expect(409);
+      expect(again.body.error.code).toBe('INVALID_STATE_TRANSITION');
+    });
+
+    it('never pays an EXPIRED, FAILED or past-expiry payment: 409 and no points (the daily-limit hole)', async () => {
+      const user = await insertUser(dataSource);
+      const states: Array<{ status?: PaymentStatus; expiresAt?: Date }> = [
+        { status: 'EXPIRED' },
+        { status: 'FAILED' },
+        // Still PENDING because the expiry job hasn't run yet.
+        { expiresAt: new Date(Date.now() - 1000) },
+      ];
+      for (const state of states) {
+        const { payment, reference } = await buy(user);
+        await dataSource
+          .getRepository(Payment)
+          .update({ id: payment.id }, state);
+
+        for (const action of ['/pay', '/fail']) {
+          const res = await http()
+            .post(checkout(reference, action))
+            .expect(409);
+          expect(res.body.error.code).toBe('INVALID_STATE_TRANSITION');
+        }
+        const page = await http().get(checkout(reference)).expect(200);
+        expect(page.text).not.toContain('/pay"');
+        expect(page.text).toContain('This payment is no longer pending');
+        expect((await paymentRow(payment.id)).status).toBe(
+          state.status ?? 'PENDING',
+        );
+      }
+      expect(await purchases(user.id)).toHaveLength(0);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(0);
+    });
+
+    it('404 for an unknown or malformed reference', async () => {
+      for (const reference of [
+        'fake_00000000-0000-4000-8000-000000000000',
+        'nope',
+      ]) {
+        for (const req of [
+          http().get(checkout(reference)),
+          http().post(checkout(reference, '/pay')),
+          http().post(checkout(reference, '/fail')),
+        ]) {
+          const res = await req.expect(404);
+          expect(res.body.error.code).toBe('NOT_FOUND');
+        }
+      }
     });
   });
 });

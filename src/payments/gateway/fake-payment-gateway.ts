@@ -23,10 +23,11 @@ const fakeWebhookSchema = z.object({
 export type FakeWebhookBody = z.infer<typeof fakeWebhookSchema>;
 
 /**
- * DEVELOPMENT ONLY (env PAYMENT_FAKE_GATEWAY=true, refused in production).
- * Its checkout page is our own /dev/fake-checkout/{reference}, with Pay and
- * Fail buttons that send a webhook signed like a real gateway would
- * (HMAC-SHA256 of the raw body with PAYMENT_WEBHOOK_SECRET).
+ * The simulated gateway (PAYMENT_MODE=simulated, allowed in production for
+ * the demo): no real money. Its checkout page is our own
+ * /payments/simulated-checkout/{reference}, with Pay and Fail buttons that
+ * send a webhook signed like a real gateway would (HMAC-SHA256 of the raw
+ * body with PAYMENT_WEBHOOK_SECRET). Stored gateway name stays `fake`.
  */
 export class FakePaymentGateway extends PaymentGateway {
   readonly name = 'fake';
@@ -44,7 +45,7 @@ export class FakePaymentGateway extends PaymentGateway {
     return Promise.resolve({
       reference,
       checkoutUrl: new URL(
-        `/api/v1/dev/fake-checkout/${reference}`,
+        `/api/v1/payments/simulated-checkout/${reference}`,
         this.apiUrl,
       ).toString(),
     });

@@ -2,7 +2,7 @@
 openapi: "3.0.3"
 info:
   title: "Mahara bi Mahara API"
-  version: "1.4.2"
+  version: "1.4.4"
   description: |-
     The v1 REST API of **Mahara bi Mahara**: a platform where people exchange skills using **points** instead of paying each other. Members can also buy points packages; points never turn back into money.
 
@@ -20,6 +20,7 @@ info:
     | Language | `Accept-Language: ar` or `en` (error messages, emails for new accounts) |
     | Lists | `?page=1&pageSize=20` (max 50) and `{ "data": [...], "meta": {...} }` |
     | Points | Always integers |
+    | Payments | **Simulated in this version**: `checkoutUrl` opens our own checkout page, **no real money is charged** (SRS 12.7) |
 
     ## Who can call what
 
@@ -27,6 +28,7 @@ info:
     - **Member**: any logged-in member.
     - **Verified member**: email verified **and** phone added. Needed to create services, book, buy points and request the verified badge.
     - **Payment gateway**: only `POST /payments/webhook`, checked by signature.
+    - **Simulated checkout**: `/payments/simulated-checkout/*`, public pages opened in the member's browser (simulated mode only).
     - **Admin**: everything under `/admin`.
 
     ## Bookings in one minute
@@ -82,7 +84,7 @@ tags:
   - name: "Auth"
     description: "Register, login (email and Google), tokens, email verification and password reset. SRS section 4."
   - name: "Profile"
-    description: "My profile, photo, skills, links, and public profiles. SRS section 5."
+    description: "My profile, photo, profile categories, links, and public profiles. SRS section 5."
   - name: "Verified Badge"
     description: "Request the verified badge (like Instagram / Facebook). SRS 5.8."
   - name: "Categories & Pricing"
@@ -101,6 +103,8 @@ tags:
     description: "Balance and transaction history. SRS section 12."
   - name: "Buying Points"
     description: "Points packages and online payment through a hosted checkout + webhook. SRS 12.7."
+  - name: "Payments: Simulated checkout"
+    description: "Our own checkout page while payments are simulated (PAYMENT_MODE=simulated). No real money. SRS 12.7."
   - name: "Admin: Dashboard & Settings"
     description: "SRS sections 14 and 18."
   - name: "Admin: Categories"
@@ -115,6 +119,8 @@ tags:
     description: "Payments and points packages. SRS 12.7 and 14."
   - name: "Admin: Content"
     description: "Services, reviews and bookings moderation. SRS 14."
+  - name: "System"
+    description: "Health check. SRS section 16."
 security:
   - bearerAuth: []
 paths:
@@ -887,18 +893,20 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-  "/me/skills":
+  "/me/categories":
     get:
       tags: ["Profile"]
-      operationId: "listMySkills"
-      summary: "List my skills (both kinds)"
+      operationId: "listMyCategories"
+      summary: "List my profile categories"
       description: |-
+        In the order added. Categories the admin deactivated are hidden.
+
         **Who:** Logged-in member.
 
         **SRS:** `PROF-03`
       responses:
         "200":
-          description: "My skills"
+          description: "My profile categories"
           content:
             "application/json":
               schema:
@@ -908,7 +916,7 @@ paths:
                   data:
                     type: "array"
                     items:
-                      "$ref": "#/components/schemas/Skill"
+                      "$ref": "#/components/schemas/ProfileCategory"
         "401":
           description: "Not authenticated: `UNAUTHENTICATED`"
           content:
@@ -924,10 +932,10 @@ paths:
                       message: "Please log in"
     post:
       tags: ["Profile"]
-      operationId: "addMySkill"
-      summary: "Add a skill"
+      operationId: "addMyCategory"
+      summary: "Add a category to my profile"
       description: |-
-        With the 'Other' category, `customName` is required and creates or joins a category suggestion.
+        With the 'Other' category, `customName` is required and creates or joins a category suggestion; with any other category it is refused (400 on `customName`). Max `limits.max_profile_categories` (10) in total, deactivated categories not counted. The same category twice, or the same 'Other' name twice (case and spacing ignored), is `409 ALREADY_EXISTS`. Unknown or inactive `categoryId` is `404 NOT_FOUND`.
 
         **Who:** Logged-in member.
 
@@ -937,14 +945,14 @@ paths:
         content:
           "application/json":
             schema:
-              "$ref": "#/components/schemas/AddSkillRequest"
+              "$ref": "#/components/schemas/AddProfileCategoryRequest"
       responses:
         "201":
-          description: "Skill added"
+          description: "Added"
           content:
             "application/json":
               schema:
-                "$ref": "#/components/schemas/Skill"
+                "$ref": "#/components/schemas/ProfileCategory"
         "400":
           description: "Invalid input: `VALIDATION_ERROR`"
           content:
@@ -974,6 +982,19 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
+        "404":
+          description: "Not found: `NOT_FOUND`"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+              examples:
+                NOT_FOUND:
+                  summary: "NOT_FOUND"
+                  value:
+                    error:
+                      code: "NOT_FOUND"
+                      message: "Not found"
         "409":
           description: "Conflict: `ALREADY_EXISTS`"
           content:
@@ -1000,12 +1021,14 @@ paths:
                     error:
                       code: "LIMIT_REACHED"
                       message: "You reached the maximum allowed"
-  "/me/skills/{id}":
+  "/me/categories/{id}":
     delete:
       tags: ["Profile"]
-      operationId: "deleteMySkill"
-      summary: "Remove a skill"
+      operationId: "deleteMyCategory"
+      summary: "Remove a category from my profile"
       description: |-
+        Someone else's row answers 404, like a missing one. The suggestion's request counter is not lowered.
+
         **Who:** Logged-in member.
 
         **SRS:** `PROF-03`
@@ -1013,7 +1036,7 @@ paths:
         - name: "id"
           in: "path"
           required: true
-          description: "Skill id"
+          description: "Profile category id (`ProfileCategory.id`)"
           schema:
             type: "string"
             format: "uuid"
@@ -2106,7 +2129,7 @@ paths:
       operationId: "getMatches"
       summary: "Find a swap"
       description: |-
-        Active services in the category the member wants (`wantCategoryId`), with swap and points information. Nothing is saved in the profile and skills are not used: what the member offers = their active services.
+        Active services in the category the member wants (`wantCategoryId`), with swap and points information. Nothing is saved in the profile and profile categories are not used: what the member offers = their active services.
 
         Same visibility rules as `GET /services`: not the member's own services, not suspended providers, not deactivated categories.
 
@@ -3869,6 +3892,8 @@ paths:
 
         Points are added **only** when the gateway confirms through `POST /payments/webhook`, never because the browser came back. No money refunds, no cash-out (PAY-11). Max 5 purchases per member in any 24 hours, counting PAID + PENDING payments (FAILED / EXPIRED don't count); over the limit returns `422 LIMIT_REACHED`. A verified paid webhook is never rejected by this limit.
 
+        **In this version** `checkoutUrl` is our own simulated checkout page (`/payments/simulated-checkout/{reference}`): no real money is charged. Show a 'Simulated payment: no real money is charged' banner on the buy page.
+
         **Who:** Logged-in member with a **verified email and a phone**.
 
         **SRS:** `PAY-02`, `PAY-04`, `PAY-05`, `PAY-07`, `PAY-12`, `PAY-R1`
@@ -4104,6 +4129,8 @@ paths:
         4. Failed: set FAILED if still PENDING.
         5. Repeated notifications return 200 and do nothing.
 
+        While payments are simulated, the simulated checkout sends this same signed confirmation internally; these rules don't change.
+
         **Who:** Anyone (no login).
 
         **SRS:** `PAY-06`, `PAY-10`, `PAY-R3`, `PAY-R4`, `PAY-R5`
@@ -4124,6 +4151,165 @@ paths:
                     error:
                       code: "INVALID_SIGNATURE"
                       message: "Invalid payment gateway signature"
+  "/payments/simulated-checkout/{reference}":
+    get:
+      tags: ["Payments: Simulated checkout"]
+      operationId: "simulatedCheckoutPage"
+      summary: "Simulated checkout page"
+      description: |-
+        An HTML page opened in the member's browser (the redirect from `checkoutUrl`). It shows a warning in Arabic and English that **no real money is charged**, the points, the amount and the status. It has **Pay** and **Fail** buttons only while the payment is PENDING and not expired; otherwise it says the payment is no longer pending and links back to the site.
+
+        Exists only when the server runs with `PAYMENT_MODE=simulated` (otherwise `404`). No login: the reference is the secret, and the points always go to the payment's owner.
+
+        **Who:** Anyone (no login).
+
+        **SRS:** `PAY-06`, `PAY-08`, `PAY-10`, `PAY-12`, `PAY-R3`, `PAY-R4`, `PAY-R7`
+      security: []
+      parameters:
+        - name: "reference"
+          in: "path"
+          required: true
+          description: "The reference created by `POST /payments` (the end of `checkoutUrl`), e.g. `fake_<uuid>`. Unknown or malformed: `404`."
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The page"
+          content:
+            "text/html":
+              schema:
+                type: "string"
+        "404":
+          description: "Not found: `NOT_FOUND`"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+              examples:
+                NOT_FOUND:
+                  summary: "NOT_FOUND"
+                  value:
+                    error:
+                      code: "NOT_FOUND"
+                      message: "Not found"
+  "/payments/simulated-checkout/{reference}/pay":
+    post:
+      tags: ["Payments: Simulated checkout"]
+      operationId: "simulatedCheckoutPay"
+      summary: "Simulate a successful payment"
+      description: |-
+        Sent by the page's Pay button (an HTML form, no body).
+
+        1. Accepted **only while the payment is PENDING and not past `expiresAt`**, checked under the payment's row lock; otherwise `409 INVALID_STATE_TRANSITION` and nothing changes. So an EXPIRED or FAILED payment can never be paid here, and a second press gets 409.
+        2. Then the same steps as a 'paid' `POST /payments/webhook`: in one transaction PAID and the points added once (`PURCHASE`, unique per payment), then a receipt email that says the payment was simulated.
+        3. Answers `303` to the return page.
+
+        Unlike a real gateway's late confirmation (PAY-10), a late simulated Pay is refused, because no money was taken (PAY-R7).
+
+        Exists only when the server runs with `PAYMENT_MODE=simulated` (otherwise `404`). No login: the reference is the secret, and the points always go to the payment's owner.
+
+        **Who:** Anyone (no login).
+
+        **SRS:** `PAY-06`, `PAY-08`, `PAY-10`, `PAY-12`, `PAY-R3`, `PAY-R4`, `PAY-R7`
+      security: []
+      parameters:
+        - name: "reference"
+          in: "path"
+          required: true
+          description: "The reference created by `POST /payments` (the end of `checkoutUrl`), e.g. `fake_<uuid>`. Unknown or malformed: `404`."
+          schema:
+            type: "string"
+      responses:
+        "303":
+          description: "Redirect to our website's return page (`returnTo` or `/wallet`, with `?paymentId=`). No body."
+          headers:
+            Location:
+              description: "The return page URL."
+              schema:
+                type: "string"
+                format: "uri"
+        "404":
+          description: "Not found: `NOT_FOUND`"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+              examples:
+                NOT_FOUND:
+                  summary: "NOT_FOUND"
+                  value:
+                    error:
+                      code: "NOT_FOUND"
+                      message: "Not found"
+        "409":
+          description: "Conflict: `INVALID_STATE_TRANSITION`"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+              examples:
+                INVALID_STATE_TRANSITION:
+                  summary: "INVALID_STATE_TRANSITION"
+                  value:
+                    error:
+                      code: "INVALID_STATE_TRANSITION"
+                      message: "This action is not allowed in the current booking status"
+  "/payments/simulated-checkout/{reference}/fail":
+    post:
+      tags: ["Payments: Simulated checkout"]
+      operationId: "simulatedCheckoutFail"
+      summary: "Simulate a failed payment"
+      description: |-
+        Sent by the page's Fail button (an HTML form, no body). Accepted only while the payment is PENDING and not past `expiresAt` (else `409 INVALID_STATE_TRANSITION`, nothing changes). Sets FAILED with the reason 'Card declined (simulated payment)', emails the member (the email says the payment was simulated) and answers `303` to the return page.
+
+        Exists only when the server runs with `PAYMENT_MODE=simulated` (otherwise `404`). No login: the reference is the secret, and the points always go to the payment's owner.
+
+        **Who:** Anyone (no login).
+
+        **SRS:** `PAY-06`, `PAY-08`, `PAY-10`, `PAY-12`, `PAY-R3`, `PAY-R4`, `PAY-R7`
+      security: []
+      parameters:
+        - name: "reference"
+          in: "path"
+          required: true
+          description: "The reference created by `POST /payments` (the end of `checkoutUrl`), e.g. `fake_<uuid>`. Unknown or malformed: `404`."
+          schema:
+            type: "string"
+      responses:
+        "303":
+          description: "Redirect to our website's return page (`returnTo` or `/wallet`, with `?paymentId=`). No body."
+          headers:
+            Location:
+              description: "The return page URL."
+              schema:
+                type: "string"
+                format: "uri"
+        "404":
+          description: "Not found: `NOT_FOUND`"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+              examples:
+                NOT_FOUND:
+                  summary: "NOT_FOUND"
+                  value:
+                    error:
+                      code: "NOT_FOUND"
+                      message: "Not found"
+        "409":
+          description: "Conflict: `INVALID_STATE_TRANSITION`"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+              examples:
+                INVALID_STATE_TRANSITION:
+                  summary: "INVALID_STATE_TRANSITION"
+                  value:
+                    error:
+                      code: "INVALID_STATE_TRANSITION"
+                      message: "This action is not allowed in the current booking status"
   "/admin/dashboard":
     get:
       tags: ["Admin: Dashboard & Settings"]
@@ -4580,7 +4766,7 @@ paths:
       operationId: "adminApproveSuggestion"
       summary: "Approve: create a new category"
       description: |-
-        Creates the category and moves all linked skills and services into it (custom names are cleared).
+        Creates the category and moves all linked profile categories and services into it (custom names are cleared). A member who already has the category keeps one row: their 'Other' row is removed.
 
         **Who:** **Admin only.**
 
@@ -4784,7 +4970,7 @@ paths:
       operationId: "adminRejectSuggestion"
       summary: "Reject a suggestion"
       description: |-
-        Skills and services stay under 'Other' with their custom name.
+        Profile categories and services stay under 'Other' with their custom name.
 
         **Who:** **Admin only.**
 
@@ -6751,6 +6937,29 @@ paths:
                     error:
                       code: "NOT_FOUND"
                       message: "Not found"
+  "/health":
+    get:
+      tags: ["System"]
+      operationId: "health"
+      summary: "Health check"
+      description: |-
+        The process is up and answering. No database call, so a load balancer or uptime check can call it often.
+
+        **Who:** Anyone (no login).
+      security: []
+      responses:
+        "200":
+          description: "Up"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required: ["status"]
+                properties:
+                  status:
+                    type: "string"
+                    enum: ["ok"]
+                    example: "ok"
 components:
   securitySchemes:
     bearerAuth:
@@ -6790,11 +6999,6 @@ components:
       enum: ["ACTIVE", "SUSPENDED"]
       description: "Suspended members cannot log in (AUTH-15)."
       example: "ACTIVE"
-    SkillKind:
-      type: "string"
-      enum: ["OFFER", "LEARN"]
-      description: "OFFER = I can do it. LEARN = I want to learn it (5.3)."
-      example: "OFFER"
     ServiceType:
       type: "string"
       enum: ["SESSION", "DELIVERABLE"]
@@ -7242,16 +7446,16 @@ components:
         sortOrder:
           type: "integer"
           example: 3
-    Skill:
+    ProfileCategory:
       type: "object"
-      required: ["id", "kind", "category", "customName"]
+      description: "A category shown on a member's profile (5.3)."
+      required: ["id", "category", "customName"]
       properties:
         id:
           type: "string"
           format: "uuid"
+          description: "The profile row id (use it to remove the category from the profile)."
           example: "3f6c2a9e-8b1d-4c7a-9e2f-1a2b3c4d5e6f"
-        kind:
-          "$ref": "#/components/schemas/SkillKind"
         category:
           "$ref": "#/components/schemas/Category"
         customName:
@@ -7259,12 +7463,10 @@ components:
           description: "Set only when the category is 'Other'."
           example: "Calligraphy"
           nullable: true
-    AddSkillRequest:
+    AddProfileCategoryRequest:
       type: "object"
-      required: ["kind", "categoryId"]
+      required: ["categoryId"]
       properties:
-        kind:
-          "$ref": "#/components/schemas/SkillKind"
         categoryId:
           type: "string"
           format: "uuid"
@@ -7274,7 +7476,7 @@ components:
           type: "string"
           minLength: 2
           maxLength: 50
-          description: "Required when categoryId is the 'Other' category, otherwise not allowed. Creates or joins a category suggestion (CAT-04)."
+          description: "Required when categoryId is the 'Other' category, otherwise not allowed. Trimmed. Creates or joins a category suggestion (CAT-04)."
           example: "Calligraphy"
     Link:
       type: "object"
@@ -7323,7 +7525,7 @@ components:
     PublicProfile:
       type: "object"
       description: "What anyone can see. No email, no phone (PROF-07)."
-      required: ["id", "fullName", "photoUrl", "bio", "city", "ratingAvg", "ratingCount", "completedBookingsCount", "memberSince", "hasVerifiedBadge", "skills", "links", "services"]
+      required: ["id", "fullName", "photoUrl", "bio", "city", "ratingAvg", "ratingCount", "completedBookingsCount", "memberSince", "hasVerifiedBadge", "categories", "links", "services"]
       properties:
         id:
           type: "string"
@@ -7362,10 +7564,11 @@ components:
           type: "boolean"
           description: "Verified badge (5.8)."
           example: true
-        skills:
+        categories:
           type: "array"
           items:
-            "$ref": "#/components/schemas/Skill"
+            "$ref": "#/components/schemas/ProfileCategory"
+          description: "Profile categories in the order added. Deactivated categories are hidden."
         links:
           type: "array"
           items:
@@ -8452,8 +8655,8 @@ components:
         checkoutUrl:
           type: "string"
           format: "uri"
-          description: "The gateway's hosted checkout page. Redirect the member there."
-          example: "https://checkout.gateway.example/pay/abc123"
+          description: "The checkout page to redirect the member to. In this version it is our own simulated checkout page (no real money is charged)."
+          example: "https://api.example.com/api/v1/payments/simulated-checkout/fake_3f1c2b7e-8d4a-4c55-9a7e-1b2c3d4e5f60"
     AdminPayment:
       allOf:
         - "$ref": "#/components/schemas/Payment"
@@ -9029,7 +9232,7 @@ components:
     Settings:
       type: "object"
       description: "All configurable values (SRS section 18)."
-      required: ["welcome_points", "gifts.first_service_points", "gifts.verified_badge_points", "pricing.level_multiplier", "pricing.complexity_multiplier", "pricing.provider_adjust_percent", "services.session_durations", "badge.reapply_days", "badge.max_links", "payments.pending_expiry_minutes", "payments.max_per_day", "matching.balanced_percent", "booking.pending_expiry_hours", "booking.auto_complete_hours", "booking.max_change_requests", "booking.change_redelivery_days", "booking.receiver_free_cancel_hours", "booking.reminder_hours_before", "dispute.max_images", "dispute.provider_response_hours", "review.window_days", "limits.max_active_services", "limits.max_skills_per_kind", "limits.max_links", "upload.max_image_mb", "auth.access_token_minutes", "auth.refresh_token_days", "auth.verify_email_hours", "auth.reset_password_minutes"]
+      required: ["welcome_points", "gifts.first_service_points", "gifts.verified_badge_points", "pricing.level_multiplier", "pricing.complexity_multiplier", "pricing.provider_adjust_percent", "services.session_durations", "badge.reapply_days", "badge.max_links", "payments.pending_expiry_minutes", "payments.max_per_day", "matching.balanced_percent", "booking.pending_expiry_hours", "booking.auto_complete_hours", "booking.max_change_requests", "booking.change_redelivery_days", "booking.receiver_free_cancel_hours", "booking.reminder_hours_before", "dispute.max_images", "dispute.provider_response_hours", "review.window_days", "limits.max_active_services", "limits.max_profile_categories", "limits.max_links", "upload.max_image_mb", "auth.access_token_minutes", "auth.refresh_token_days", "auth.verify_email_hours", "auth.reset_password_minutes"]
       properties:
         welcome_points:
           type: "integer"
@@ -9142,7 +9345,7 @@ components:
           type: "integer"
           minimum: 1
           example: 10
-        limits.max_skills_per_kind:
+        limits.max_profile_categories:
           type: "integer"
           minimum: 1
           example: 10
@@ -9285,7 +9488,7 @@ components:
           type: "integer"
           minimum: 1
           example: 10
-        limits.max_skills_per_kind:
+        limits.max_profile_categories:
           type: "integer"
           minimum: 1
           example: 10

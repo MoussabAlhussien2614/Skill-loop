@@ -1,11 +1,8 @@
 import { z } from 'zod';
 import { isValidTimeZone } from '../mail/mail-dates.js';
 
-/** "true" / "false" from the environment (anything else is an error). */
-const booleanFlag = z
-  .enum(['true', 'false'])
-  .default('false')
-  .transform((value) => value === 'true');
+export const PAYMENT_MODES = ['disabled', 'simulated'] as const;
+export type PaymentMode = (typeof PAYMENT_MODES)[number];
 
 /**
  * Environment variables the app needs. ConfigModule validates them at startup,
@@ -36,13 +33,14 @@ export const envSchema = z
       error: 'MAIL_TIME_ZONE must be an IANA time zone, e.g. UTC or Asia/Amman',
     }),
     REGISTER_LIMIT_PER_HOUR: z.coerce.number().default(10),
-    /** This API's public URL (the fake gateway's checkout page lives here). */
+    /** This API's public URL (the simulated checkout page lives here). */
     API_URL: z.url().default('http://localhost:3000'),
     /**
-     * Development only: a fake payment gateway with a Pay/Fail page, so the
-     * buying flow can be tried end to end before a real gateway is chosen.
+     * `disabled`: no gateway, buying fails closed. `simulated`: our own
+     * checkout page with Pay / Fail buttons, no real money (allowed in
+     * production for the demo, with a 32+ character webhook secret).
      */
-    PAYMENT_FAKE_GATEWAY: booleanFlag,
+    PAYMENT_MODE: z.enum(PAYMENT_MODES).default('disabled'),
     /** Secret the gateway signs its webhooks with (PAY-R3). */
     PAYMENT_WEBHOOK_SECRET: z.string().min(16).optional(),
     /** Private folder for uploaded files (LocalStorageService), outside the code (NFR-04). */
@@ -59,13 +57,6 @@ export const envSchema = z
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   })
   .superRefine((env, ctx) => {
-    if (env.PAYMENT_FAKE_GATEWAY && env.NODE_ENV === 'production') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['PAYMENT_FAKE_GATEWAY'],
-        message: 'The fake payment gateway cannot be enabled in production',
-      });
-    }
     if (env.NODE_ENV === 'production' && !env.STORAGE_SIGNING_KEY) {
       ctx.addIssue({
         code: 'custom',
@@ -73,12 +64,26 @@ export const envSchema = z
         message: 'STORAGE_SIGNING_KEY is required in production',
       });
     }
-    if (env.PAYMENT_FAKE_GATEWAY && !env.PAYMENT_WEBHOOK_SECRET) {
+    if (env.PAYMENT_MODE === 'simulated' && !env.PAYMENT_WEBHOOK_SECRET) {
       ctx.addIssue({
         code: 'custom',
         path: ['PAYMENT_WEBHOOK_SECRET'],
         message:
-          'PAYMENT_WEBHOOK_SECRET is required when PAYMENT_FAKE_GATEWAY=true',
+          'PAYMENT_WEBHOOK_SECRET is required when PAYMENT_MODE=simulated',
+      });
+    }
+    // On a public server, whoever knows the secret can sign a webhook and add points.
+    if (
+      env.PAYMENT_MODE === 'simulated' &&
+      env.NODE_ENV === 'production' &&
+      env.PAYMENT_WEBHOOK_SECRET &&
+      env.PAYMENT_WEBHOOK_SECRET.length < 32
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMENT_WEBHOOK_SECRET'],
+        message:
+          'PAYMENT_WEBHOOK_SECRET must be at least 32 characters in production (openssl rand -base64 32)',
       });
     }
   });

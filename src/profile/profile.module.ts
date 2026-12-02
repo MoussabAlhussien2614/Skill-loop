@@ -15,18 +15,23 @@ import { ProfileCategoriesService } from './profile-categories.service.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { PhotoController } from './photo.controller.js';
 import { ProfilePhotoService } from './profile-photo.service.js';
+import { ServicesModule } from '../services/services.module.js';
+import { PublicProfileController } from './public-profile.controller.js';
+import { PublicProfileService } from './public-profile.service.js';
+import { User } from '../users/user.entity.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserLink, UserCategory]),
+    TypeOrmModule.forFeature([User, UserLink, UserCategory]),
     UsersModule,
     WalletModule,
     SettingsModule,
     CategoriesModule,
     StorageModule,
+    ServicesModule,
   ],
-  controllers: [MeController, LinksController, ProfileCategoriesController, PhotoController],
-  providers: [ProfileService, LinksService, ProfileCategoriesService, ProfilePhotoService],
+  controllers: [MeController, LinksController, ProfileCategoriesController, PhotoController, PublicProfileController],
+  providers: [ProfileService, LinksService, ProfileCategoriesService, ProfilePhotoService, PublicProfileService],
   exports: [ProfileService, LinksService, ProfileCategoriesService],
 })
-export class ProfileModule {}
+export class ProfileModule { }

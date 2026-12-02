@@ -33,6 +33,17 @@ export const envSchema = z
       error: 'MAIL_TIME_ZONE must be an IANA time zone, e.g. UTC or Asia/Amman',
     }),
     REGISTER_LIMIT_PER_HOUR: z.coerce.number().default(10),
+    AUTO_VERIFY_EMAIL: z
+      .preprocess((val) => {
+        if (typeof val === 'boolean') return val;
+        if (typeof val === 'string') {
+          const normalized = val.trim().toLowerCase();
+          if (normalized === 'true' || normalized === '1') return true;
+          if (normalized === 'false' || normalized === '0' || normalized === '') return false;
+        }
+        return val;
+      }, z.boolean())
+      .default(false),
     /** This API's public URL (the simulated checkout page lives here). */
     API_URL: z.url().default('http://localhost:3000'),
     /**
@@ -86,6 +97,16 @@ export const envSchema = z
           'PAYMENT_WEBHOOK_SECRET must be at least 32 characters in production (openssl rand -base64 32)',
       });
     }
+    //when we have a real mail service we should uncomment this code:
+    /*
+    if (env.NODE_ENV === 'production' && env.AUTO_VERIFY_EMAIL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTO_VERIFY_EMAIL'],
+        message: 'AUTO_VERIFY_EMAIL must not be enabled in production',
+      });
+    }
+    */
   });
 
 export type Env = z.infer<typeof envSchema>;

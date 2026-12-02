@@ -2,7 +2,7 @@
 openapi: "3.0.3"
 info:
   title: "Mahara bi Mahara API"
-  version: "1.4.3"
+  version: "1.4.2"
   description: |-
     The v1 REST API of **Mahara bi Mahara**: a platform where people exchange skills using **points** instead of paying each other. Members can also buy points packages; points never turn back into money.
 
@@ -82,7 +82,7 @@ tags:
   - name: "Auth"
     description: "Register, login (email and Google), tokens, email verification and password reset. SRS section 4."
   - name: "Profile"
-    description: "My profile, photo, profile categories, links, and public profiles. SRS section 5."
+    description: "My profile, photo, skills, links, and public profiles. SRS section 5."
   - name: "Verified Badge"
     description: "Request the verified badge (like Instagram / Facebook). SRS 5.8."
   - name: "Categories & Pricing"
@@ -115,8 +115,6 @@ tags:
     description: "Payments and points packages. SRS 12.7 and 14."
   - name: "Admin: Content"
     description: "Services, reviews and bookings moderation. SRS 14."
-  - name: "System"
-    description: "Health check. SRS section 16."
 security:
   - bearerAuth: []
 paths:
@@ -889,20 +887,18 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-  "/me/categories":
+  "/me/skills":
     get:
       tags: ["Profile"]
-      operationId: "listMyCategories"
-      summary: "List my profile categories"
+      operationId: "listMySkills"
+      summary: "List my skills (both kinds)"
       description: |-
-        In the order added. Categories the admin deactivated are hidden.
-
         **Who:** Logged-in member.
 
         **SRS:** `PROF-03`
       responses:
         "200":
-          description: "My profile categories"
+          description: "My skills"
           content:
             "application/json":
               schema:
@@ -912,7 +908,7 @@ paths:
                   data:
                     type: "array"
                     items:
-                      "$ref": "#/components/schemas/ProfileCategory"
+                      "$ref": "#/components/schemas/Skill"
         "401":
           description: "Not authenticated: `UNAUTHENTICATED`"
           content:
@@ -928,10 +924,10 @@ paths:
                       message: "Please log in"
     post:
       tags: ["Profile"]
-      operationId: "addMyCategory"
-      summary: "Add a category to my profile"
+      operationId: "addMySkill"
+      summary: "Add a skill"
       description: |-
-        With the 'Other' category, `customName` is required and creates or joins a category suggestion; with any other category it is refused (400 on `customName`). Max `limits.max_profile_categories` (10) in total, deactivated categories not counted. The same category twice, or the same 'Other' name twice (case and spacing ignored), is `409 ALREADY_EXISTS`. Unknown or inactive `categoryId` is `404 NOT_FOUND`.
+        With the 'Other' category, `customName` is required and creates or joins a category suggestion.
 
         **Who:** Logged-in member.
 
@@ -941,14 +937,14 @@ paths:
         content:
           "application/json":
             schema:
-              "$ref": "#/components/schemas/AddProfileCategoryRequest"
+              "$ref": "#/components/schemas/AddSkillRequest"
       responses:
         "201":
-          description: "Added"
+          description: "Skill added"
           content:
             "application/json":
               schema:
-                "$ref": "#/components/schemas/ProfileCategory"
+                "$ref": "#/components/schemas/Skill"
         "400":
           description: "Invalid input: `VALIDATION_ERROR`"
           content:
@@ -978,19 +974,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "404":
-          description: "Not found: `NOT_FOUND`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                NOT_FOUND:
-                  summary: "NOT_FOUND"
-                  value:
-                    error:
-                      code: "NOT_FOUND"
-                      message: "Not found"
         "409":
           description: "Conflict: `ALREADY_EXISTS`"
           content:
@@ -1017,14 +1000,12 @@ paths:
                     error:
                       code: "LIMIT_REACHED"
                       message: "You reached the maximum allowed"
-  "/me/categories/{id}":
+  "/me/skills/{id}":
     delete:
       tags: ["Profile"]
-      operationId: "deleteMyCategory"
-      summary: "Remove a category from my profile"
+      operationId: "deleteMySkill"
+      summary: "Remove a skill"
       description: |-
-        Someone else's row answers 404, like a missing one. The suggestion's request counter is not lowered.
-
         **Who:** Logged-in member.
 
         **SRS:** `PROF-03`
@@ -1032,7 +1013,7 @@ paths:
         - name: "id"
           in: "path"
           required: true
-          description: "Profile category id (`ProfileCategory.id`)"
+          description: "Skill id"
           schema:
             type: "string"
             format: "uuid"
@@ -2125,7 +2106,7 @@ paths:
       operationId: "getMatches"
       summary: "Find a swap"
       description: |-
-        Active services in the category the member wants (`wantCategoryId`), with swap and points information. Nothing is saved in the profile and profile categories are not used: what the member offers = their active services.
+        Active services in the category the member wants (`wantCategoryId`), with swap and points information. Nothing is saved in the profile and skills are not used: what the member offers = their active services.
 
         Same visibility rules as `GET /services`: not the member's own services, not suspended providers, not deactivated categories.
 
@@ -4599,7 +4580,7 @@ paths:
       operationId: "adminApproveSuggestion"
       summary: "Approve: create a new category"
       description: |-
-        Creates the category and moves all linked profile categories and services into it (custom names are cleared). A member who already has the category keeps one row: their 'Other' row is removed.
+        Creates the category and moves all linked skills and services into it (custom names are cleared).
 
         **Who:** **Admin only.**
 
@@ -4803,7 +4784,7 @@ paths:
       operationId: "adminRejectSuggestion"
       summary: "Reject a suggestion"
       description: |-
-        Profile categories and services stay under 'Other' with their custom name.
+        Skills and services stay under 'Other' with their custom name.
 
         **Who:** **Admin only.**
 
@@ -6770,29 +6751,6 @@ paths:
                     error:
                       code: "NOT_FOUND"
                       message: "Not found"
-  "/health":
-    get:
-      tags: ["System"]
-      operationId: "health"
-      summary: "Health check"
-      description: |-
-        The process is up and answering. No database call, so a load balancer or uptime check can call it often.
-
-        **Who:** Anyone (no login).
-      security: []
-      responses:
-        "200":
-          description: "Up"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                required: ["status"]
-                properties:
-                  status:
-                    type: "string"
-                    enum: ["ok"]
-                    example: "ok"
 components:
   securitySchemes:
     bearerAuth:
@@ -6832,6 +6790,11 @@ components:
       enum: ["ACTIVE", "SUSPENDED"]
       description: "Suspended members cannot log in (AUTH-15)."
       example: "ACTIVE"
+    SkillKind:
+      type: "string"
+      enum: ["OFFER", "LEARN"]
+      description: "OFFER = I can do it. LEARN = I want to learn it (5.3)."
+      example: "OFFER"
     ServiceType:
       type: "string"
       enum: ["SESSION", "DELIVERABLE"]
@@ -7279,16 +7242,16 @@ components:
         sortOrder:
           type: "integer"
           example: 3
-    ProfileCategory:
+    Skill:
       type: "object"
-      description: "A category shown on a member's profile (5.3)."
-      required: ["id", "category", "customName"]
+      required: ["id", "kind", "category", "customName"]
       properties:
         id:
           type: "string"
           format: "uuid"
-          description: "The profile row id (use it to remove the category from the profile)."
           example: "3f6c2a9e-8b1d-4c7a-9e2f-1a2b3c4d5e6f"
+        kind:
+          "$ref": "#/components/schemas/SkillKind"
         category:
           "$ref": "#/components/schemas/Category"
         customName:
@@ -7296,10 +7259,12 @@ components:
           description: "Set only when the category is 'Other'."
           example: "Calligraphy"
           nullable: true
-    AddProfileCategoryRequest:
+    AddSkillRequest:
       type: "object"
-      required: ["categoryId"]
+      required: ["kind", "categoryId"]
       properties:
+        kind:
+          "$ref": "#/components/schemas/SkillKind"
         categoryId:
           type: "string"
           format: "uuid"
@@ -7309,7 +7274,7 @@ components:
           type: "string"
           minLength: 2
           maxLength: 50
-          description: "Required when categoryId is the 'Other' category, otherwise not allowed. Trimmed. Creates or joins a category suggestion (CAT-04)."
+          description: "Required when categoryId is the 'Other' category, otherwise not allowed. Creates or joins a category suggestion (CAT-04)."
           example: "Calligraphy"
     Link:
       type: "object"
@@ -7358,7 +7323,7 @@ components:
     PublicProfile:
       type: "object"
       description: "What anyone can see. No email, no phone (PROF-07)."
-      required: ["id", "fullName", "photoUrl", "bio", "city", "ratingAvg", "ratingCount", "completedBookingsCount", "memberSince", "hasVerifiedBadge", "categories", "links", "services"]
+      required: ["id", "fullName", "photoUrl", "bio", "city", "ratingAvg", "ratingCount", "completedBookingsCount", "memberSince", "hasVerifiedBadge", "skills", "links", "services"]
       properties:
         id:
           type: "string"
@@ -7397,11 +7362,10 @@ components:
           type: "boolean"
           description: "Verified badge (5.8)."
           example: true
-        categories:
+        skills:
           type: "array"
           items:
-            "$ref": "#/components/schemas/ProfileCategory"
-          description: "Profile categories in the order added. Deactivated categories are hidden."
+            "$ref": "#/components/schemas/Skill"
         links:
           type: "array"
           items:
@@ -9065,7 +9029,7 @@ components:
     Settings:
       type: "object"
       description: "All configurable values (SRS section 18)."
-      required: ["welcome_points", "gifts.first_service_points", "gifts.verified_badge_points", "pricing.level_multiplier", "pricing.complexity_multiplier", "pricing.provider_adjust_percent", "services.session_durations", "badge.reapply_days", "badge.max_links", "payments.pending_expiry_minutes", "payments.max_per_day", "matching.balanced_percent", "booking.pending_expiry_hours", "booking.auto_complete_hours", "booking.max_change_requests", "booking.change_redelivery_days", "booking.receiver_free_cancel_hours", "booking.reminder_hours_before", "dispute.max_images", "dispute.provider_response_hours", "review.window_days", "limits.max_active_services", "limits.max_profile_categories", "limits.max_links", "upload.max_image_mb", "auth.access_token_minutes", "auth.refresh_token_days", "auth.verify_email_hours", "auth.reset_password_minutes"]
+      required: ["welcome_points", "gifts.first_service_points", "gifts.verified_badge_points", "pricing.level_multiplier", "pricing.complexity_multiplier", "pricing.provider_adjust_percent", "services.session_durations", "badge.reapply_days", "badge.max_links", "payments.pending_expiry_minutes", "payments.max_per_day", "matching.balanced_percent", "booking.pending_expiry_hours", "booking.auto_complete_hours", "booking.max_change_requests", "booking.change_redelivery_days", "booking.receiver_free_cancel_hours", "booking.reminder_hours_before", "dispute.max_images", "dispute.provider_response_hours", "review.window_days", "limits.max_active_services", "limits.max_skills_per_kind", "limits.max_links", "upload.max_image_mb", "auth.access_token_minutes", "auth.refresh_token_days", "auth.verify_email_hours", "auth.reset_password_minutes"]
       properties:
         welcome_points:
           type: "integer"
@@ -9178,7 +9142,7 @@ components:
           type: "integer"
           minimum: 1
           example: 10
-        limits.max_profile_categories:
+        limits.max_skills_per_kind:
           type: "integer"
           minimum: 1
           example: 10
@@ -9321,7 +9285,7 @@ components:
           type: "integer"
           minimum: 1
           example: 10
-        limits.max_profile_categories:
+        limits.max_skills_per_kind:
           type: "integer"
           minimum: 1
           example: 10

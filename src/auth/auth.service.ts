@@ -48,12 +48,15 @@ export class AuthService {
     );
     await this.assertAvailable(input.email, input.phone);
     const passwordHash = await this.passwords.hash(input.password);
-    const { userId, verifyToken } = await this.createAccount(input, passwordHash, language);
+    const autoVerify = this.shouldAutoVerifyEmail();
+    const { userId, verifyToken } = await this.createAccount(input, passwordHash, language, autoVerify);
 
     const user = await this.usersService.findForMe(userId);
     if (!user) throw new Error('User vanished right after registration');
 
-    void this.mail.sendVerifyEmail(user, verifyToken); // do not await: a mail outage must not fail signup
+    if (!autoVerify && verifyToken) {
+      void this.mail.sendVerifyEmail(user, verifyToken); // do not await: a mail outage must not fail signup
+    }
     const tokens = await this.authTokens.issue(userId, userAgent);
     return { user: toMe(user), tokens, needsPhone: user.phone === null };
   }
@@ -81,7 +84,18 @@ export class AuthService {
     void this.mail.sendVerifyEmail(user, token);
   }
 
-  private async createAccount(input: RegisterInput, passwordHash: string, language: Language) {
+  private shouldAutoVerifyEmail(): boolean {
+    const nodeEnv = this.config.get('NODE_ENV', { infer: true });
+    const autoVerify = this.config.get('AUTO_VERIFY_EMAIL', { infer: true });
+    return nodeEnv !== 'production' && autoVerify === true;
+  }
+
+  private async createAccount(
+    input: RegisterInput,
+    passwordHash: string,
+    language: Language,
+    autoVerify: boolean,
+  ) {
     try {
       return await this.dataSource.transaction(async (manager) => {
         const inserted = await manager.insert(User, {
@@ -90,8 +104,15 @@ export class AuthService {
           phone: input.phone,
           passwordHash,
           language,
+          emailVerifiedAt: autoVerify ? new Date() : null,
         });
         const userId = inserted.identifiers[0].id as string;
+
+        if (autoVerify) {
+          await this.welcome.grantIfEligible(manager, userId);
+          return { userId, verifyToken: null };
+        }
+
         return { userId, verifyToken: await this.emailTokens.issue(manager, userId, 'VERIFY_EMAIL') };
       });
     } catch (error) {

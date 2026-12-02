@@ -1,11 +1,14 @@
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import {createAuthTestApp, registerMember, tokenFrom, unique } from './helpers/auth.js';
+import type { Env } from './../src/config/env.validation.js';
+import { createAuthTestApp, registerMember, tokenFrom, unique } from './helpers/auth.js';
 import { MemoryMailTransport } from './helpers/memory-mail.js';
 
 describe('Password recovery and change (e2e)', () => {
   let app: INestApplication;
+  let autoVerifyEnabled = false;
   const mail = new MemoryMailTransport();
   const http = () => request(app.getHttpServer());
 
@@ -16,6 +19,10 @@ describe('Password recovery and change (e2e)', () => {
 
   beforeAll(async () => {
     app = await createAuthTestApp(mail);
+    const config = app.get(ConfigService<Env, true>);
+    autoVerifyEnabled =
+      config.get('NODE_ENV', { infer: true }) !== 'production' &&
+      config.get('AUTO_VERIFY_EMAIL', { infer: true }) === true;
   });
   afterAll(() => app.close());
 
@@ -69,8 +76,15 @@ describe('Password recovery and change (e2e)', () => {
   });
 
   it('refuses a verification link on the reset endpoint', async () => {
-    const { email } = await registerMember(app);
-    const verifyToken = tokenFrom(mail, email); // the registration email
+    const { email, tokens } = await registerMember(app);
+    if (autoVerifyEnabled) {
+      await app.get(DataSource).query(`UPDATE users SET email_verified_at = NULL WHERE email = $1`, [email]);
+      await http()
+        .post('/api/v1/auth/resend-verification')
+        .set('Authorization', `Bearer ${tokens.accessToken}`)
+        .expect(204);
+    }
+    const verifyToken = tokenFrom(mail, email); // the registration/verification email
     expect(verifyToken).toMatch(/^ve_/);
     await reset(verifyToken).expect(401);
   });

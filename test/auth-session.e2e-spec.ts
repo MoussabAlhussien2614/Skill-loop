@@ -1,10 +1,12 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
+import type { Env } from './../src/config/env.validation.js';
 import { type MailMessage, MailTransport } from './../src/mail/mail.transport.js';
 
 class MemoryMailTransport extends MailTransport {
@@ -17,6 +19,7 @@ const unique = () => Math.random().toString(36).slice(2, 10);
 
 describe('Login, refresh and logout (e2e)', () => {
     let app: INestApplication;
+    let autoVerifyEnabled = false;
     const http = () => request(app.getHttpServer());
 
     beforeAll(async () => {
@@ -27,6 +30,11 @@ describe('Login, refresh and logout (e2e)', () => {
         app = moduleRef.createNestApplication();
         configureApp(app);
         await app.init();
+
+        const config = app.get(ConfigService<Env, true>);
+        autoVerifyEnabled =
+            config.get('NODE_ENV', { infer: true }) !== 'production' &&
+            config.get('AUTO_VERIFY_EMAIL', { infer: true }) === true;
     });
 
     afterAll(() => app.close());
@@ -53,6 +61,9 @@ describe('Login, refresh and logout (e2e)', () => {
 
     it('logs in an unverified member', async () => {
         const { email } = await register();
+        if (autoVerifyEnabled) {
+            await app.get(DataSource).query(`UPDATE users SET email_verified_at = NULL WHERE email = $1`, [email]);
+        }
         const res = await login(email).expect(200);
         expect(res.body.user).toMatchObject({ email, emailVerified: false });
         expect(res.body.tokens.refreshToken).toMatch(/^rt_/);

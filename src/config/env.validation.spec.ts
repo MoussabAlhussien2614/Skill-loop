@@ -90,4 +90,24 @@ describe('envSchema: PAYMENT_MODE', () => {
     expect(envSchema.safeParse({ ...valid, TRUST_PROXY_HOPS: '-1' }).success).toBe(false);
     expect(envSchema.safeParse({ ...valid, TRUST_PROXY_HOPS: '50' }).success).toBe(false);
   });
+
+  it('defaults AUTO_VERIFY_EMAIL to false and parses boolean strings', () => {
+    expect(envSchema.parse(valid).AUTO_VERIFY_EMAIL).toBe(false);
+    expect(envSchema.parse({ ...valid, AUTO_VERIFY_EMAIL: 'true' }).AUTO_VERIFY_EMAIL).toBe(true);
+    expect(envSchema.parse({ ...valid, AUTO_VERIFY_EMAIL: 'false' }).AUTO_VERIFY_EMAIL).toBe(false);
+  });
+
+  //when we have a real mail service we should uncomment this code:
+  /*
+  it('rejects AUTO_VERIFY_EMAIL=true in production', () => {
+    const res = envSchema.safeParse({
+      ...valid,
+      NODE_ENV: 'production',
+      STORAGE_SIGNING_KEY: 'k'.repeat(32),
+      AUTO_VERIFY_EMAIL: 'true',
+    });
+    expect(res.success).toBe(false);
+    expect(res.error?.issues[0].path).toEqual(['AUTO_VERIFY_EMAIL']);
+  });
+  */
 });

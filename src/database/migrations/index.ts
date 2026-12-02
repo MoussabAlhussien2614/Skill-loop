@@ -16,6 +16,7 @@ import { MatchingSettings1796068394800 } from './1796068394800-MatchingSettings.
 import { CategoriesFigma1796117538053 } from './1796117538053-CategoriesFigma.js';
 import { AdminCatalog1796142285554 } from './1796142285554-AdminCatalog.js';
 import { ProfileTables1796149097030 } from './1796149097030-ProfileTables.js';
+import { DropSkillsPerKindSetting1796226836900 } from './1796226836900-DropSkillsPerKindSetting.js';
 
 /**
  * Every migration, oldest first. After `npm run migration:generate`, import
@@ -39,4 +40,5 @@ export const migrations: Array<new () => MigrationInterface> = [
   CategoriesFigma1796117538053,
   AdminCatalog1796142285554,
   ProfileTables1796149097030,
+  DropSkillsPerKindSetting1796226836900,
 ];

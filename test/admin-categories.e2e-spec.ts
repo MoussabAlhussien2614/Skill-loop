@@ -96,6 +96,27 @@ describe('Admin categories and suggestions (e2e, ADM-02, ADM-03)', () => {
     };
   };
 
+  /** Adds a category to the member's profile through the real route (POST /me/categories). */
+  const addProfileCategory = async (
+    member: User,
+    categoryId: string,
+    customName?: string,
+  ) =>
+    (
+      await http()
+        .post('/api/v1/me/categories')
+        .set(await signIn(app, member))
+        .send({ categoryId, customName })
+        .expect(201)
+    ).body.id as string;
+
+  const profileRows = (userId: string) =>
+    dataSource.query(
+      `SELECT "id", "category_id", "custom_name", "name_key", "suggestion_id"
+         FROM "user_categories" WHERE "user_id" = $1 ORDER BY "created_at", "id"`,
+      [userId],
+    ) as Promise<Array<Record<string, unknown>>>;
+
   const serviceRow = async (id: string) =>
     (
       (await dataSource.query(
@@ -375,12 +396,17 @@ describe('Admin categories and suggestions (e2e, ADM-02, ADM-03)', () => {
 
     it('approve: a taken slug is 409 and nothing moves (one transaction)', async () => {
       const seed = await seedSuggestions();
+      const lina = await insertUser(dataSource, { fullName: 'Lina' });
+      const linaRow = await addProfileCategory(lina, OTHER, 'Calligraphy');
       const res = await http()
         .post(`/api/v1/admin/category-suggestions/${seed.calligraphy}/approve`)
         .set(adminAuth)
         .send({ ...NEW_CATEGORY, slug: 'design' })
         .expect(409);
       expect(res.body.error.code).toBe('ALREADY_EXISTS');
+      expect(await profileRows(lina.id)).toMatchObject([
+        { id: linaRow, category_id: OTHER, suggestion_id: seed.calligraphy },
+      ]);
       expect(await serviceRow(seed.services[0])).toMatchObject({
         category_id: OTHER,
         suggestion_id: seed.calligraphy,
@@ -426,8 +452,98 @@ describe('Admin categories and suggestions (e2e, ADM-02, ADM-03)', () => {
       );
     });
 
+    it('approve: moves the "Other" profile categories too, logs them, and emails every member who suggested it once', async () => {
+      const seed = await seedSuggestions();
+      // Lina only has it on her profile; Reem has a service and the profile row.
+      const lina = await insertUser(dataSource, { fullName: 'Lina' });
+      const linaRow = await addProfileCategory(lina, OTHER, 'Calligraphy ');
+      const reemRow = await addProfileCategory(seed.reem, OTHER, 'calligraphy');
+      const origamiRow = await addProfileCategory(lina, OTHER, 'Origami');
+
+      const res = await http()
+        .post(`/api/v1/admin/category-suggestions/${seed.calligraphy}/approve`)
+        .set(adminAuth)
+        .send(NEW_CATEGORY)
+        .expect(200);
+      const categoryId = res.body.resultCategory.id as string;
+
+      expect(await profileRows(lina.id)).toEqual([
+        {
+          id: linaRow,
+          category_id: categoryId,
+          custom_name: null,
+          name_key: '',
+          suggestion_id: null,
+        },
+        expect.objectContaining({ id: origamiRow, category_id: OTHER }),
+      ]);
+      expect(await profileRows(seed.reem.id)).toMatchObject([
+        { id: reemRow, category_id: categoryId, custom_name: null },
+      ]);
+      const [log] = await adminActions(dataSource);
+      expect((log.details.movedProfileCategoryIds as string[]).sort()).toEqual(
+        [linaRow, reemRow].sort(),
+      );
+
+      await vi.waitFor(() => {
+        for (const member of [lina, seed.reem, seed.samer]) {
+          expect(suggestionMails(member.email)).toHaveLength(1);
+        }
+      });
+      expect(suggestionMails(lina.email)[0].text).toContain(
+        'Your profile now shows it instead of "Other".',
+      );
+      expect(suggestionMails(lina.email)[0].text).not.toContain('services');
+      expect(suggestionMails(seed.reem.email)[0].text).toContain('ملفك الشخصي'); // services and profile
+      expect(suggestionMails(seed.samer.email)[0].text).toContain(
+        'We moved your services into it; their prices stay the same.',
+      );
+    });
+
+    it('merge into a category the member already has: the "Other" row is removed (no duplicate, no error), one email', async () => {
+      const seed = await seedSuggestions();
+      const lina = await insertUser(dataSource, { fullName: 'Lina' });
+      const linaDesign = await addProfileCategory(lina, DESIGN);
+      await addProfileCategory(lina, OTHER, 'Calligraphy');
+      const omar = await insertUser(dataSource, { fullName: 'Omar' });
+      const omarRow = await addProfileCategory(omar, OTHER, 'calligraphy');
+
+      await http()
+        .post(`/api/v1/admin/category-suggestions/${seed.calligraphy}/merge`)
+        .set(adminAuth)
+        .send({ categoryId: DESIGN })
+        .expect(200);
+
+      // Lina keeps exactly one Design row: the one she already had.
+      expect(await profileRows(lina.id)).toEqual([
+        {
+          id: linaDesign,
+          category_id: DESIGN,
+          custom_name: null,
+          name_key: '',
+          suggestion_id: null,
+        },
+      ]);
+      // Omar didn't have Design: his row moved.
+      expect(await profileRows(omar.id)).toMatchObject([
+        { id: omarRow, category_id: DESIGN, custom_name: null, name_key: '' },
+      ]);
+      const [log] = await adminActions(dataSource);
+      expect(log.details.movedProfileCategoryIds).toEqual([omarRow]);
+
+      await vi.waitFor(() => {
+        expect(suggestionMails(lina.email)).toHaveLength(1);
+        expect(suggestionMails(omar.email)).toHaveLength(1);
+      });
+      expect(suggestionMails(lina.email)[0].text).toContain(
+        'to an existing category',
+      );
+    });
+
     it('reject: services stay under Other with their name; unknown is 404', async () => {
       const seed = await seedSuggestions();
+      const lina = await insertUser(dataSource, { fullName: 'Lina' });
+      await addProfileCategory(lina, OTHER, 'Origami');
       const res = await http()
         .post(`/api/v1/admin/category-suggestions/${seed.origami}/reject`)
         .set(adminAuth)
@@ -444,6 +560,13 @@ describe('Admin categories and suggestions (e2e, ADM-02, ADM-03)', () => {
       });
       expect(await adminActions(dataSource)).toMatchObject([
         { action: 'SUGGESTION_REJECTED', target_id: seed.origami },
+      ]);
+      expect(await profileRows(lina.id)).toMatchObject([
+        {
+          category_id: OTHER,
+          custom_name: 'Origami',
+          suggestion_id: seed.origami,
+        },
       ]);
 
       await http()

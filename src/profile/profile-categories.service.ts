@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, Repository, type EntityManager } from 'typeorm';
 import { Category } from '../categories/category.entity.js';
 import { toCategoryResponse, type CategoryResponse } from '../categories/categories.service.js';
 import { CategorySuggestionsService, normalizeName, tidyName } from '../categories/category-suggestions.service.js';
@@ -95,6 +95,42 @@ export class ProfileCategoriesService {
     // it counts how many times a name was asked for.
     const result = await this.rows.delete({ id, userId });
     if (!result.affected) throw new AppException(404, 'NOT_FOUND', 'Category not found');
+  }
+
+  /**
+   * CAT-05, SRS 5.3: the admin approved or merged a suggestion. Runs in the caller's transaction.
+   * a) A member who already has the target category loses the "Other" row (no duplicate).
+   * b) Every other row of the suggestion moves to the target, custom name cleared.
+   * A member has at most one row per suggestion (the suggestion and name_key are the same
+   * normalized name), so the move can't create a duplicate either. The profile limit is
+   * unchanged: one row stays one row, or goes away.
+   */
+  async moveFromSuggestion(
+    manager: EntityManager,
+    suggestionId: string,
+    categoryId: string,
+  ): Promise<{ movedIds: string[]; userIds: string[] }> {
+    const deleted = (await manager.query(
+      `DELETE FROM "user_categories" AS uc
+       WHERE uc."suggestion_id" = $1
+         AND EXISTS (
+           SELECT 1 FROM "user_categories" AS mine
+           WHERE mine."user_id" = uc."user_id" AND mine."category_id" = $2 AND mine."name_key" = ''
+         )
+       RETURNING uc."user_id"`,
+      [suggestionId, categoryId],
+    )) as [Array<{ user_id: string }>, number];
+    const moved = (await manager.query(
+      `UPDATE "user_categories"
+       SET "category_id" = $2, "custom_name" = NULL, "suggestion_id" = NULL, "name_key" = ''
+       WHERE "suggestion_id" = $1
+       RETURNING "id", "user_id"`,
+      [suggestionId, categoryId],
+    )) as [Array<{ id: string; user_id: string }>, number];
+    return {
+      movedIds: moved[0].map((row) => row.id),
+      userIds: [...new Set([...deleted[0], ...moved[0]].map((row) => row.user_id))],
+    };
   }
 
   /** "Other" needs a custom name, every other category refuses one. Returns the tidied name or null. */

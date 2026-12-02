@@ -17,7 +17,9 @@ import {
   type CategorySuggestionResponse,
 } from '../categories/category-suggestions.service.js';
 import type { Page } from '../common/pagination.js';
+import type { SuggestionDecision } from '../mail/category-mail-templates.js';
 import { MailService } from '../mail/mail.service.js';
+import { ProfileCategoriesService } from '../profile/profile-categories.service.js';
 import { AdminServicesService } from '../services/admin-services.service.js';
 import { User } from '../users/user.entity.js';
 
@@ -25,14 +27,16 @@ interface Moved {
   suggestionName: string;
   category: Category;
   providerIds: string[];
+  /** Members whose "Other" profile row moved or was removed as a duplicate. */
+  profileUserIds: string[];
 }
 
 /**
  * The admin's decision on a category suggestion (SRS 14, ADM-03, CAT-05).
  * Composes the owning modules in one transaction: categories (the new
- * category and the suggestion row) and services (the moved services), then
- * logs it (ADM-11) and, after commit, emails the members whose services
- * moved (SRS 13.2). Skills will move here too once `user_skills` exists.
+ * category and the suggestion row), services (the moved services) and
+ * profile (the moved "Other" profile categories, SRS 5.3), then logs it
+ * (ADM-11) and, after commit, emails the members who suggested it (SRS 13.2).
  */
 @Injectable()
 export class AdminSuggestionsService {
@@ -44,6 +48,7 @@ export class AdminSuggestionsService {
     private readonly adminCategories: AdminCategoriesService,
     private readonly categories: CategoriesService,
     private readonly services: AdminServicesService,
+    private readonly profileCategories: ProfileCategoriesService,
     private readonly adminActions: AdminActionsService,
     private readonly mail: MailService,
   ) {}
@@ -54,7 +59,7 @@ export class AdminSuggestionsService {
     return this.suggestions.list(query);
   }
 
-  /** Approve: a new category, and the suggestion's services move into it. */
+  /** Approve: a new category; the suggestion's services and profile categories move into it. */
   async approve(
     adminId: string,
     suggestionId: string,
@@ -72,6 +77,11 @@ export class AdminSuggestionsService {
           suggestionId,
           category.id,
         );
+        const profile = await this.profileCategories.moveFromSuggestion(
+          manager,
+          suggestionId,
+          category.id,
+        );
         await this.suggestions.decide(manager, suggestionId, {
           status: 'APPROVED',
           resultCategoryId: category.id,
@@ -85,12 +95,14 @@ export class AdminSuggestionsService {
           details: {
             categoryId: category.id,
             movedServiceIds: services.map((s) => s.id),
+            movedProfileCategoryIds: profile.movedIds,
           },
         });
         return {
           suggestionName: suggestion.name,
           category,
           providerIds: services.map((s) => s.providerId),
+          profileUserIds: profile.userIds,
         };
       },
     );
@@ -125,6 +137,11 @@ export class AdminSuggestionsService {
           suggestionId,
           category.id,
         );
+        const profile = await this.profileCategories.moveFromSuggestion(
+          manager,
+          suggestionId,
+          category.id,
+        );
         await this.suggestions.decide(manager, suggestionId, {
           status: 'MERGED',
           resultCategoryId: category.id,
@@ -138,12 +155,14 @@ export class AdminSuggestionsService {
           details: {
             categoryId: category.id,
             movedServiceIds: services.map((s) => s.id),
+            movedProfileCategoryIds: profile.movedIds,
           },
         });
         return {
           suggestionName: suggestion.name,
           category,
           providerIds: services.map((s) => s.providerId),
+          profileUserIds: profile.userIds,
         };
       },
     );
@@ -151,7 +170,7 @@ export class AdminSuggestionsService {
     return this.suggestions.getResponse(suggestionId);
   }
 
-  /** Reject: the services stay under "Other" with their custom name. */
+  /** Reject: services and profile categories stay under "Other" with their custom name. */
   async reject(
     adminId: string,
     suggestionId: string,
@@ -173,10 +192,17 @@ export class AdminSuggestionsService {
     return this.suggestions.getResponse(suggestionId);
   }
 
-  /** After commit: one email per member whose services moved. Never throws. */
+  /**
+   * After commit: one email per member who suggested it (SRS 13.2), the
+   * union of service owners and profile-row owners. Never throws.
+   */
   private notify(decision: 'APPROVED' | 'MERGED', moved: Moved): void {
-    const ids = [...new Set(moved.providerIds)];
+    const providers = new Set(moved.providerIds);
+    const profiles = new Set(moved.profileUserIds);
+    const ids = [...new Set([...providers, ...profiles])];
     if (ids.length === 0) return;
+    const whatMoved = (id: string): SuggestionDecision['moved'] =>
+      !providers.has(id) ? 'PROFILE' : profiles.has(id) ? 'BOTH' : 'SERVICES';
     void this.dataSource
       .getRepository(User)
       .findBy({ id: In(ids) })
@@ -187,6 +213,7 @@ export class AdminSuggestionsService {
             suggestionName: moved.suggestionName,
             categoryNameAr: moved.category.nameAr,
             categoryNameEn: moved.category.nameEn,
+            moved: whatMoved(user.id),
           });
         }
       })

@@ -111,7 +111,9 @@ export class MailService {
         user.language,
         user.fullName,
         info,
-        `${this.appUrl}/me/services`,
+        info.moved === 'PROFILE'
+          ? `${this.appUrl}/me`
+          : `${this.appUrl}/me/services`,
       ),
     );
   }

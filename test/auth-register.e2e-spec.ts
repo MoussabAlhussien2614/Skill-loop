@@ -1,9 +1,11 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
+import type { Env } from './../src/config/env.validation.js';
 import { type MailMessage, MailTransport } from './../src/mail/mail.transport.js';
 
 class MemoryMailTransport extends MailTransport {
@@ -25,6 +27,7 @@ const newBody = () => ({
 
 describe('Register and verify email (e2e)', () => {
   let app: INestApplication;
+  let autoVerifyEnabled = false;
   const mail = new MemoryMailTransport();
 
   const tokenFor = (email: string): string => {
@@ -41,18 +44,31 @@ describe('Register and verify email (e2e)', () => {
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
+
+    const config = app.get(ConfigService<Env, true>);
+    autoVerifyEnabled =
+      config.get('NODE_ENV', { infer: true }) !== 'production' &&
+      config.get('AUTO_VERIFY_EMAIL', { infer: true }) === true;
   });
 
   afterAll(() => app.close());
 
-  it('registers, logs in at once, and sends the verification email', async () => {
+  it('registers, logs in at once, and handles verification according to env', async () => {
     const body = newBody();
     const res = await request(app.getHttpServer()).post('/api/v1/auth/register').send(body).expect(201);
 
-    expect(res.body.user).toMatchObject({ email: body.email, emailVerified: false, pointsAvailable: 0, hasPassword: true });
+    expect(res.body.user).toMatchObject({
+      email: body.email,
+      emailVerified: autoVerifyEnabled,
+      pointsAvailable: autoVerifyEnabled ? 150 : 0,
+      hasPassword: true,
+    });
     expect(res.body.tokens.accessToken).toBeTruthy();
     expect(res.body.needsPhone).toBe(false);
-    expect(tokenFor(body.email)).toMatch(/^ve_/);
+
+    if (!autoVerifyEnabled) {
+      expect(tokenFor(body.email)).toMatch(/^ve_/);
+    }
   });
 
   it('rejects a duplicate email and a duplicate phone', async () => {
@@ -80,6 +96,17 @@ describe('Register and verify email (e2e)', () => {
   });
 
   it('verifies the email once and grants the welcome points', async () => {
+    if (autoVerifyEnabled) {
+      const body = newBody();
+      const res = await request(app.getHttpServer()).post('/api/v1/auth/register').send(body).expect(201);
+      expect(res.body.user).toMatchObject({
+        email: body.email,
+        emailVerified: true,
+        pointsAvailable: 150,
+      });
+      return;
+    }
+
     const body = newBody();
     await request(app.getHttpServer()).post('/api/v1/auth/register').send(body).expect(201);
     const token = tokenFor(body.email);
@@ -96,6 +123,13 @@ describe('Register and verify email (e2e)', () => {
     const body = newBody();
     const registered = await request(app.getHttpServer()).post('/api/v1/auth/register').send(body).expect(201);
     const auth = { Authorization: `Bearer ${registered.body.tokens.accessToken}` };
+
+    if (autoVerifyEnabled) {
+      const verified = await request(app.getHttpServer())
+        .post('/api/v1/auth/resend-verification').set(auth).expect(409);
+      expect(verified.body.error.code).toBe('ALREADY_EXISTS');
+      return;
+    }
 
     const tooSoon = await request(app.getHttpServer()).post('/api/v1/auth/resend-verification').set(auth).expect(429);
     expect(tooSoon.body.error.code).toBe('RATE_LIMITED');

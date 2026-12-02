@@ -1,5 +1,6 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { Controller, Get, INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
@@ -7,6 +8,7 @@ import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { type AuthUser, CurrentAuthUser } from './../src/auth/auth-user.js';
 import { RequireAdmin, RequireVerified } from './../src/auth/guards/index.js';
+import type { Env } from './../src/config/env.validation.js';
 import { type MailMessage, MailTransport } from './../src/mail/mail.transport.js';
 
 class MemoryMailTransport extends MailTransport {
@@ -29,6 +31,7 @@ const unique = () => Math.random().toString(36).slice(2, 10);
 
 describe('Auth guards (e2e)', () => {
   let app: INestApplication;
+  let autoVerifyEnabled = false;
   const mail = new MemoryMailTransport();
   const http = () => request(app.getHttpServer());
 
@@ -40,6 +43,11 @@ describe('Auth guards (e2e)', () => {
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
+
+    const config = app.get(ConfigService<Env, true>);
+    autoVerifyEnabled =
+      config.get('NODE_ENV', { infer: true }) !== 'production' &&
+      config.get('AUTO_VERIFY_EMAIL', { infer: true }) === true;
   });
   afterAll(() => app.close());
 
@@ -62,7 +70,7 @@ describe('Auth guards (e2e)', () => {
     const { auth } = await register();
     const res = await http().get('/api/v1/probe/me').set(auth).expect(200);
     expect(Object.keys(res.body).sort()).toEqual(['emailVerified', 'id', 'phone', 'role']);
-    expect(res.body).toMatchObject({ role: 'USER', emailVerified: false });
+    expect(res.body).toMatchObject({ role: 'USER', emailVerified: autoVerifyEnabled });
   });
 
   it('requires login everywhere by default', async () => {
@@ -73,10 +81,18 @@ describe('Auth guards (e2e)', () => {
   it('asks for the email, then the phone, then lets the member in', async () => {
     const { email, auth, verifyToken } = await register();
 
+    if (autoVerifyEnabled) {
+      await sql('UPDATE users SET email_verified_at = NULL WHERE email = $1', [email]);
+    }
+
     const noEmail = await http().get('/api/v1/probe/verified').set(auth).expect(403);
     expect(noEmail.body.error.code).toBe('EMAIL_NOT_VERIFIED');
 
-    await http().post('/api/v1/auth/verify-email').send({ token: verifyToken }).expect(200);
+    if (autoVerifyEnabled) {
+      await sql('UPDATE users SET email_verified_at = NOW() WHERE email = $1', [email]);
+    } else {
+      await http().post('/api/v1/auth/verify-email').send({ token: verifyToken }).expect(200);
+    }
 
     await sql('UPDATE users SET phone = NULL WHERE email = $1', [email]);
     const noPhone = await http().get('/api/v1/probe/verified').set(auth).expect(403);

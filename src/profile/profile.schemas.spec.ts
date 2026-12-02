@@ -1,4 +1,4 @@
-import { updateMeSchema, createLinkSchema, updateLinkSchema } from './profile.schemas.js';
+import { updateMeSchema, createLinkSchema, updateLinkSchema, addProfileCategorySchema } from './profile.schemas.js';
 
 describe('updateMeSchema', () => {
   it('accepts a partial body and trims text', () => {
@@ -58,5 +58,27 @@ describe('updateLinkSchema', () => {
     expect(updateLinkSchema.safeParse({}).success).toBe(true);
     expect(updateLinkSchema.safeParse({ name: 'New name' }).success).toBe(true);
     expect(updateLinkSchema.safeParse({ url: 'http://example.com' }).success).toBe(false);
+  });
+});
+
+describe('addProfileCategorySchema', () => {
+  const categoryId = '3f6c2a9e-8b1d-4c7a-9e2f-1a2b3c4d5e6f';
+
+  it('accepts a category alone, or with a trimmed custom name', () => {
+    expect(addProfileCategorySchema.parse({ categoryId })).toEqual({ categoryId });
+    expect(addProfileCategorySchema.parse({ categoryId, customName: '  Calligraphy ' })).toEqual({
+      categoryId,
+      customName: 'Calligraphy',
+    });
+  });
+
+  it.each([
+    ['bad id', { categoryId: 'nope' }],
+    ['missing id', {}],
+    ['short name', { categoryId, customName: 'A' }],
+    ['long name', { categoryId, customName: 'x'.repeat(51) }],
+    ['kind (removed)', { categoryId, kind: 'OFFER' }],
+  ])('rejects %s', (_name, body) => {
+    expect(addProfileCategorySchema.safeParse(body).success).toBe(false);
   });
 });

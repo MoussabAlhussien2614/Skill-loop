@@ -57,23 +57,18 @@ describe('returnTo: relative paths on our site only', () => {
 });
 
 describe('isFakeCheckoutEnabled', () => {
-  it('is on only with the flag, and never in production', () => {
+  it('is on only with PAYMENT_MODE=simulated, production included (the demo)', () => {
+    expect(isFakeCheckoutEnabled({ PAYMENT_MODE: 'simulated' })).toBe(true);
     expect(
       isFakeCheckoutEnabled({
-        PAYMENT_FAKE_GATEWAY: 'true',
-        NODE_ENV: 'development',
-      }),
-    ).toBe(true);
-    expect(
-      isFakeCheckoutEnabled({
-        PAYMENT_FAKE_GATEWAY: 'true',
+        PAYMENT_MODE: 'simulated',
         NODE_ENV: 'production',
       }),
-    ).toBe(false);
+    ).toBe(true);
+    expect(isFakeCheckoutEnabled({ PAYMENT_MODE: 'disabled' })).toBe(false);
     expect(isFakeCheckoutEnabled({ NODE_ENV: 'development' })).toBe(false);
-    expect(isFakeCheckoutEnabled({ PAYMENT_FAKE_GATEWAY: 'false' })).toBe(
-      false,
-    );
+    // The old flag does nothing any more.
+    expect(isFakeCheckoutEnabled({ PAYMENT_FAKE_GATEWAY: 'true' })).toBe(false);
   });
 });
 

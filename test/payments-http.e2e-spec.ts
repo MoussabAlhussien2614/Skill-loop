@@ -68,7 +68,7 @@ describe('Points routes: payments and packages (e2e)', () => {
 
   beforeAll(async () => {
     // AppModule reads its env when imported, so the gateway is swapped here
-    // instead of through PAYMENT_FAKE_GATEWAY.
+    // instead of through PAYMENT_MODE.
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(MailTransport)
       .useValue(new MemoryMailTransport())

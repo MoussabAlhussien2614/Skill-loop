@@ -64,8 +64,8 @@ Variables are validated at startup (`src/config/env.validation.ts`). A missing o
 | `MAIL_PORT` | `1025` | |
 | `MAIL_USER`, `MAIL_PASSWORD` | empty | Leave empty for Mailpit. |
 | `MAIL_TIME_ZONE` | `UTC` | IANA zone for dates written inside emails (for example `Asia/Amman`). The API itself always uses UTC. |
-| `PAYMENT_FAKE_GATEWAY` | `false` | **Development only.** Enables a fake checkout page. Refused when `NODE_ENV=production`. |
-| `PAYMENT_WEBHOOK_SECRET` | empty | At least 16 characters. Required when the fake gateway is on. |
+| `PAYMENT_MODE` | `disabled` | `disabled`: no gateway, buying fails closed. `simulated`: our own checkout page with Pay and Fail buttons, **no real money**; allowed in production for the demo. |
+| `PAYMENT_WEBHOOK_SECRET` | empty | Required when `PAYMENT_MODE=simulated`. At least 16 characters, at least 32 in production (`openssl rand -base64 32`). |
 | `STORAGE_LOCAL_ROOT` | `./storage` | Private folder for uploaded files (dispute screenshots). Keep it outside the code. |
 | `STORAGE_SIGNING_KEY` | empty | Signs file links. **Required in production** (at least 32 characters). In development a random key is used per start, so old links stop working after a restart. |
 
@@ -336,7 +336,7 @@ Do not rewrite or compress request bodies at the proxy for `POST /api/v1/payment
 - [ ] `APP_URL` is the real frontend URL (it is also the only allowed CORS origin) and `API_URL` the real API URL, both `https://`
 - [ ] `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM` are a real SMTP account, `MAIL_TIME_ZONE` is set
 - [ ] `TRUST_PROXY_HOPS` matches the number of proxies (section 9.4)
-- [ ] `PAYMENT_FAKE_GATEWAY` is off (the app refuses to start with it on in production)
+- [ ] `PAYMENT_MODE` is what you mean: `simulated` for the demo (with a 32+ character `PAYMENT_WEBHOOK_SECRET`; the startup log warns that payments are simulated), `disabled` otherwise
 - [ ] The storage folder is a persistent volume writable by the `node` user (section 9.3)
 - [ ] Migrations ran before the new version started; the first admin exists
 - [ ] The ADMIN_* variables are not left in any environment file
@@ -369,12 +369,12 @@ Scheduled with `@nestjs/schedule`, started with the app. A failed run is logged 
 
 **Email.** With `MAIL_HOST=localhost`, every email lands in Mailpit at http://localhost:8025 (verification and reset links, booking mails). With `MAIL_HOST` empty, emails are printed in the console instead. Sending never fails a request: if mail is down the error is logged.
 
-**Fake payments.** To try buying points end to end without a real gateway, set in `.env`:
+**Simulated payments.** To try buying points end to end without a real gateway, set in `.env`:
 ```
-PAYMENT_FAKE_GATEWAY=true
+PAYMENT_MODE=simulated
 PAYMENT_WEBHOOK_SECRET=at-least-16-characters
 ```
-Then start a purchase; the checkout page lives under `API_URL` with Pay and Fail buttons. Never enable it in production.
+Then start a purchase: `checkoutUrl` opens `API_URL/api/v1/payments/simulated-checkout/{reference}`, a page that says in Arabic and English that no real money is charged, with Pay and Fail buttons. They work only while the payment is PENDING and not expired (`409 INVALID_STATE_TRANSITION` otherwise). Receipts and failure emails say the payment was simulated. The demo server runs this mode too, with a 32+ character secret.
 
 **Reset the development database.** `docker compose down -v` deletes the volume (all data), then `docker compose up -d` and `npm run migration:run` again.
 

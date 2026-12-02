@@ -188,11 +188,18 @@ export class MailService {
     user: MailRecipient,
     paymentId: string,
     reason: string,
+    simulated = false,
   ): Promise<void> {
     const url = `${this.appUrl}/wallet?paymentId=${encodeURIComponent(paymentId)}`;
     return this.deliver(
       user.email,
-      paymentFailedContent(user.language, user.fullName, reason, url),
+      paymentFailedContent(
+        user.language,
+        user.fullName,
+        reason,
+        url,
+        simulated,
+      ),
     );
   }
 

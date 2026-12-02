@@ -254,6 +254,15 @@ export interface ReceiptDetails {
   currency: string;
   paidAt: Date;
   reference: string | null;
+  /** PAYMENT_MODE=simulated: the receipt must say no money was charged. */
+  simulated: boolean;
+}
+
+/** The line every payment email carries in simulated mode, so it never looks like a real receipt. */
+export function simulatedPaymentLine(lang: Language): string {
+  return lang === 'ar'
+    ? 'هذه عملية دفع تجريبية: لم يُخصم أي مبلغ حقيقي.'
+    : 'This was a simulated payment: no real money was charged.';
 }
 
 /** Payment receipt: points added (PAY-13). */
@@ -281,6 +290,7 @@ export function paymentReceiptContent(
             `التاريخ: ${dates.date(receipt.paidAt)}`,
             `رقم العملية: ${reference}`,
             'النقاط المشتراة لا تُسترد ولا تُحوَّل إلى مال.',
+            ...(receipt.simulated ? [simulatedPaymentLine(lang)] : []),
           ]
         : [
             `Package: ${receipt.packageName}`,
@@ -289,6 +299,7 @@ export function paymentReceiptContent(
             `Date: ${dates.date(receipt.paidAt)}`,
             `Payment reference: ${reference}`,
             'Bought points cannot be refunded or turned into money.',
+            ...(receipt.simulated ? [simulatedPaymentLine(lang)] : []),
           ],
     button: lang === 'ar' ? 'افتح المحفظة' : 'Open wallet',
     url,
@@ -301,6 +312,7 @@ export function paymentFailedContent(
   name: string,
   reason: string,
   url: string,
+  simulated = false,
 ): MailContent {
   return renderNotice(lang, {
     subject:
@@ -308,13 +320,13 @@ export function paymentFailedContent(
         ? 'لم تكتمل عملية الدفع'
         : 'Your payment did not go through',
     greeting: greet(lang, name),
-    lines:
-      lang === 'ar'
-        ? ['لم نستلم المبلغ، ولم نضف أي نقاط.', `السبب: ${reason}`]
-        : [
-            'We did not receive the money and no points were added.',
-            `Reason: ${reason}`,
-          ],
+    lines: (lang === 'ar'
+      ? ['لم نستلم المبلغ، ولم نضف أي نقاط.', `السبب: ${reason}`]
+      : [
+          'We did not receive the money and no points were added.',
+          `Reason: ${reason}`,
+        ]
+    ).concat(simulated ? [simulatedPaymentLine(lang)] : []),
     button: lang === 'ar' ? 'حاول مرة أخرى' : 'Try again',
     url,
   });

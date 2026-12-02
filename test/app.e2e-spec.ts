@@ -105,12 +105,12 @@ describe('App (e2e)', () => {
     });
   });
 
-  it('has no fake checkout routes unless PAYMENT_FAKE_GATEWAY=true', async () => {
+  it('has no simulated checkout routes unless PAYMENT_MODE=simulated', async () => {
     await start();
-    expect(process.env.PAYMENT_FAKE_GATEWAY).not.toBe('true');
+    expect(process.env.PAYMENT_MODE).not.toBe('simulated');
     const res = await request(app.getHttpServer())
       .get(
-        '/api/v1/dev/fake-checkout/fake_00000000-0000-4000-8000-000000000000',
+        '/api/v1/payments/simulated-checkout/fake_00000000-0000-4000-8000-000000000000',
       )
       .expect(404);
     // Nest's own "no such route", not our "Payment not found" from the controller

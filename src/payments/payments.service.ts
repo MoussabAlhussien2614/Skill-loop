@@ -6,6 +6,7 @@ import {
   Between,
   DataSource,
   LessThanOrEqual,
+  MoreThan,
   MoreThanOrEqual,
   Repository,
   type FindOptionsWhere,
@@ -21,6 +22,7 @@ import { SettingsService } from '../settings/settings.service.js';
 import { User } from '../users/user.entity.js';
 import { assertVerifiedMember } from '../users/verified-member.js';
 import { WalletService } from '../wallet/wallet.service.js';
+import { FakePaymentGateway } from './gateway/fake-payment-gateway.js';
 import {
   PaymentGateway,
   WebhookParseError,
@@ -59,6 +61,8 @@ export interface CheckoutView {
   paymentId: string;
   reference: string;
   status: Payment['status'];
+  /** PENDING and not past expiresAt: the only state the simulated Pay / Fail accept. */
+  payable: boolean;
   points: number;
   priceCents: number;
   currency: string;
@@ -249,10 +253,18 @@ export class PaymentsService {
    * Throws only for a bad signature (400 INVALID_SIGNATURE) or a malformed
    * body (400 VALIDATION_ERROR); everything else answers 200 so the gateway
    * stops retrying, including repeats.
+   *
+   * `onlyPayable` is for the simulated checkout's Pay / Fail only: there the
+   * payment must still be PENDING and not past expiresAt, checked under the
+   * row lock, else 409 INVALID_STATE_TRANSITION (404 when unknown). Without
+   * it a member could let payments expire, which frees the daily limit, and
+   * pay them later for free points. A real gateway's late "paid" still counts
+   * (PAY-10): there the money was really taken.
    */
   async handleWebhook(
     rawBody: Buffer | undefined,
     headers: IncomingHttpHeaders,
+    { onlyPayable = false }: { onlyPayable?: boolean } = {},
   ): Promise<void> {
     if (!rawBody || !this.gateway.verifyWebhook(rawBody, headers)) {
       throw new AppException(
@@ -275,6 +287,7 @@ export class PaymentsService {
     if (event.outcome === 'IGNORED') return;
 
     const payment = await this.findForEvent(event);
+    if (!payment && onlyPayable) throw notFound();
     if (!payment) {
       this.logger.warn(
         `Webhook for an unknown payment (reference ${event.reference}, id ${event.paymentId})`,
@@ -282,8 +295,9 @@ export class PaymentsService {
       return;
     }
 
-    if (event.outcome === 'FAILED') return this.markFailed(payment, event);
-    return this.markPaid(payment, event);
+    if (event.outcome === 'FAILED')
+      return this.markFailed(payment, event, onlyPayable);
+    return this.markPaid(payment, event, onlyPayable);
   }
 
   // ------------------------------------------------------------------- job
@@ -354,9 +368,9 @@ export class PaymentsService {
     };
   }
 
-  // -------------------------------------------------------- fake gateway
+  // ---------------------------------------------- simulated gateway (fake)
 
-  /** For the development checkout page only. */
+  /** For the simulated checkout page only (PAYMENT_MODE=simulated). */
   async checkoutView(reference: string): Promise<CheckoutView | null> {
     const payment = await this.payments.findOneBy({
       gatewayReference: reference,
@@ -366,6 +380,7 @@ export class PaymentsService {
       paymentId: payment.id,
       reference,
       status: payment.status,
+      payable: isPayable(payment, new Date()),
       points: payment.points,
       priceCents: payment.priceCents,
       currency: payment.currency,
@@ -402,10 +417,16 @@ export class PaymentsService {
   private async markFailed(
     payment: Payment,
     event: WebhookEvent,
+    onlyPayable: boolean,
   ): Promise<void> {
     // Only a PENDING payment fails: a late "failed" never undoes PAID (flow 22).
+    // One conditional statement, so the check and the change share the row lock.
     const result = await this.payments.update(
-      { id: payment.id, status: 'PENDING' },
+      {
+        id: payment.id,
+        status: 'PENDING',
+        ...(onlyPayable && { expiresAt: MoreThan(new Date()) }),
+      },
       {
         status: 'FAILED',
         failedAt: new Date(),
@@ -415,7 +436,10 @@ export class PaymentsService {
           event.reference && { gatewayReference: event.reference }),
       },
     );
-    if (!result.affected) return;
+    if (!result.affected) {
+      if (onlyPayable) throw notPayable();
+      return;
+    }
     const user = await this.dataSource
       .getRepository(User)
       .findOneBy({ id: payment.userId });
@@ -425,11 +449,16 @@ export class PaymentsService {
         user,
         payment.id,
         event.failureReason ?? 'The payment was not completed',
+        this.isSimulated(),
       );
     }
   }
 
-  private async markPaid(payment: Payment, event: WebhookEvent): Promise<void> {
+  private async markPaid(
+    payment: Payment,
+    event: WebhookEvent,
+    onlyPayable: boolean,
+  ): Promise<void> {
     // PAY-R5: the confirmation must be for exactly what was sold.
     if (
       event.amountCents !== payment.priceCents ||
@@ -452,6 +481,8 @@ export class PaymentsService {
         where: { id: payment.id },
         lock: { mode: 'pessimistic_write' },
       });
+      if (onlyPayable && (!locked || !isPayable(locked, new Date())))
+        throw notPayable();
       if (!locked || locked.status === 'PAID') return null; // a repeat: nothing to do (PAY-R4)
 
       // PENDING, FAILED or EXPIRED → PAID: a late "paid" still counts, the money was taken (PAY-10).
@@ -502,7 +533,13 @@ export class PaymentsService {
       currency: paid.currency,
       paidAt: paid.paidAt,
       reference: paid.gatewayReference,
+      simulated: this.isSimulated(),
     });
+  }
+
+  /** The simulated gateway (PAYMENT_MODE=simulated): emails say no money was charged. */
+  private isSimulated(): boolean {
+    return this.gateway instanceof FakePaymentGateway;
   }
 
   /** Our website page the gateway sends the member back to (PAY-08): returnTo or the wallet. */
@@ -515,6 +552,22 @@ export class PaymentsService {
     url.searchParams.set('paymentId', payment.id);
     return url.toString();
   }
+}
+
+/** The simulated Pay / Fail accept only this state. */
+function isPayable(
+  payment: Pick<Payment, 'status' | 'expiresAt'>,
+  now: Date,
+): boolean {
+  return payment.status === 'PENDING' && payment.expiresAt > now;
+}
+
+function notPayable(): AppException {
+  return new AppException(
+    HttpStatus.CONFLICT,
+    'INVALID_STATE_TRANSITION',
+    'This payment is no longer pending',
+  );
 }
 
 function notFound(): AppException {

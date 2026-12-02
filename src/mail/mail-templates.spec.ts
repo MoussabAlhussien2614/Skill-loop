@@ -2,7 +2,9 @@ import {
   badgeApprovedContent,
   badgeRejectedContent,
   escapeHtml,
+  paymentFailedContent,
   paymentReceiptContent,
+  simulatedPaymentLine,
   verifyEmailContent,
 } from './mail-templates.js';
 
@@ -69,11 +71,52 @@ describe('notice templates (points, badge, payments)', () => {
         currency: 'USD',
         paidAt: canRequestAt,
         reference: 'fake_1',
+        simulated: false,
       },
       'https://app.test/wallet',
     );
     expect(content.html).toContain('dir="rtl"');
     expect(content.text).toContain('المبلغ: 20.00 USD');
+    expect(content.text).not.toContain(simulatedPaymentLine('ar'));
+  });
+
+  it('says a simulated payment charged no money, in the receipt and the failure email', () => {
+    const receipt = {
+      packageName: 'Starter',
+      points: 220,
+      priceCents: 2000,
+      currency: 'USD',
+      paidAt: canRequestAt,
+      reference: 'fake_1',
+      simulated: true,
+    };
+    for (const lang of ['ar', 'en'] as const) {
+      const line = simulatedPaymentLine(lang);
+      expect(
+        paymentReceiptContent(lang, 'Sara', receipt, 'https://app.test/wallet')
+          .text,
+      ).toContain(line);
+      expect(
+        paymentFailedContent(
+          lang,
+          'Sara',
+          'Declined',
+          'https://app.test/wallet',
+          true,
+        ).text,
+      ).toContain(line);
+      expect(
+        paymentFailedContent(
+          lang,
+          'Sara',
+          'Declined',
+          'https://app.test/wallet',
+        ).text,
+      ).not.toContain(line);
+    }
+    expect(simulatedPaymentLine('en')).toBe(
+      'This was a simulated payment: no real money was charged.',
+    );
   });
 
   it('mentions the badge bonus only when there is one', () => {

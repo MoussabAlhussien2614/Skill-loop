@@ -44,7 +44,7 @@ import { ProfileModule } from './profile/profile.module.js';
     AdminDashboardModule,
     PaymentsModule,
     ProfileModule,
-    // Development only: the fake gateway's checkout page. Not registered at all in production.
+    // The simulated checkout page: registered only when PAYMENT_MODE=simulated.
     ConditionalModule.registerWhen(FakeCheckoutModule, isFakeCheckoutEnabled),
   ],
   controllers: [HealthController],

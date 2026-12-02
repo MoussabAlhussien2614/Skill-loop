@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminActionsModule } from '../admin-actions/admin-actions.module.js';
@@ -22,17 +22,18 @@ import { PointPackagesController } from './point-packages.controller.js';
 import { PointPackagesService } from './point-packages.service.js';
 
 /**
- * The gateway used for checkout and webhooks. The real company plugs in here
- * once chosen; until then only the development fake, or nothing (fail closed).
+ * The gateway used for checkout and webhooks (PAYMENT_MODE). The real company
+ * plugs in here once chosen; until then the simulation, or nothing (fail closed).
  */
 function paymentGatewayFactory(
   config: ConfigService<Env, true>,
 ): PaymentGateway {
-  const fakeEnabled =
-    config.get('PAYMENT_FAKE_GATEWAY', { infer: true }) &&
-    config.get('NODE_ENV', { infer: true }) !== 'production';
+  const simulated = config.get('PAYMENT_MODE', { infer: true }) === 'simulated';
   const secret = config.get('PAYMENT_WEBHOOK_SECRET', { infer: true });
-  if (fakeEnabled && secret) {
+  if (simulated && secret) {
+    new Logger('PaymentsModule').warn(
+      'Payments are SIMULATED (PAYMENT_MODE=simulated): no real money is charged',
+    );
     return new FakePaymentGateway(
       secret,
       config.get('API_URL', { infer: true }),

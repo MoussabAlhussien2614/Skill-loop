@@ -45,7 +45,7 @@ jobs:
       STORAGE_SIGNING_KEY: ci-only-storage-signing-key-not-a-real-secret
       APP_URL: http://localhost:5173
       API_URL: http://localhost:3000
-      PAYMENT_FAKE_GATEWAY: 'false'
+      PAYMENT_MODE: disabled
       MAIL_TIME_ZONE: UTC
       # The e2e files register more members than the default limit of 10 per hour.
       REGISTER_LIMIT_PER_HOUR: '1000'

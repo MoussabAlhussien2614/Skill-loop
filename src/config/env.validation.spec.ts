@@ -39,32 +39,40 @@ describe('envSchema', () => {
   });
 });
 
-describe('envSchema: fake payment gateway (development only)', () => {
+describe('envSchema: PAYMENT_MODE', () => {
   const fake = {
     ...valid,
-    PAYMENT_FAKE_GATEWAY: 'true',
+    PAYMENT_MODE: 'simulated',
     PAYMENT_WEBHOOK_SECRET: 's'.repeat(16),
   };
+  const production = {
+    ...fake,
+    NODE_ENV: 'production',
+    STORAGE_SIGNING_KEY: 'k'.repeat(32),
+    PAYMENT_WEBHOOK_SECRET: 's'.repeat(32),
+  };
 
-  it('is off by default', () => {
-    expect(envSchema.parse(valid).PAYMENT_FAKE_GATEWAY).toBe(false);
+  it('is disabled by default', () => {
+    expect(envSchema.parse(valid).PAYMENT_MODE).toBe('disabled');
   });
 
-  it('can be enabled in development with a webhook secret', () => {
-    expect(envSchema.parse(fake).PAYMENT_FAKE_GATEWAY).toBe(true);
+  it('can be simulated in development with a 16+ character webhook secret', () => {
+    expect(envSchema.parse(fake).PAYMENT_MODE).toBe('simulated');
   });
 
-  it('can never be enabled in production', () => {
-    expect(
-      envSchema.safeParse({ ...fake, NODE_ENV: 'production' }).success,
-    ).toBe(false);
+  it('can be simulated in production, only with a 32+ character secret', () => {
+    expect(envSchema.parse(production).PAYMENT_MODE).toBe('simulated');
+    const short = envSchema.safeParse({ ...production, PAYMENT_WEBHOOK_SECRET: 's'.repeat(31) });
+    expect(short.success).toBe(false);
+    expect(short.error?.issues[0].path).toEqual(['PAYMENT_WEBHOOK_SECRET']);
   });
 
-  it('needs a webhook secret', () => {
+  it('needs a webhook secret, and refuses an unknown mode', () => {
     expect(
       envSchema.safeParse({ ...fake, PAYMENT_WEBHOOK_SECRET: undefined })
         .success,
     ).toBe(false);
+    expect(envSchema.safeParse({ ...fake, PAYMENT_MODE: 'true' }).success).toBe(false);
   });
 
   it('MAIL_TIME_ZONE defaults to UTC and must be an IANA zone', () => {

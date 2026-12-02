@@ -38,7 +38,7 @@ describe('FakePaymentGateway', () => {
     expect(a.reference).toMatch(/^fake_[0-9a-f-]{36}$/);
     expect(a.reference).not.toBe(b.reference);
     expect(a.checkoutUrl).toBe(
-      `http://localhost:3000/api/v1/dev/fake-checkout/${a.reference}`,
+      `http://localhost:3000/api/v1/payments/simulated-checkout/${a.reference}`,
     );
   });
 

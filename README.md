@@ -66,6 +66,7 @@ Variables are validated at startup (`src/config/env.validation.ts`). A missing o
 | `MAIL_TIME_ZONE` | `UTC` | IANA zone for dates written inside emails (for example `Asia/Amman`). The API itself always uses UTC. |
 | `PAYMENT_MODE` | `disabled` | `disabled`: no gateway, buying fails closed. `simulated`: our own checkout page with Pay and Fail buttons, **no real money**; allowed in production for the demo. |
 | `PAYMENT_WEBHOOK_SECRET` | empty | Required when `PAYMENT_MODE=simulated`. At least 16 characters, at least 32 in production (`openssl rand -base64 32`). |
+| `AUTO_VERIFY_EMAIL` | `false` | **Temporary demo setting.** `true` marks every new member's email as verified at registration (no verification email; the welcome points are given at once; a phone is still required). Works in production too, and the startup log warns while it is on. Only for a server without SMTP: **set it back to `false` as soon as real SMTP works** (section 9.6). |
 | `STORAGE_LOCAL_ROOT` | `./storage` | Private folder for uploaded files (dispute screenshots). Keep it outside the code. |
 | `STORAGE_SIGNING_KEY` | empty | Signs file links. **Required in production** (at least 32 characters). In development a random key is used per start, so old links stop working after a restart. |
 
@@ -336,6 +337,7 @@ Do not rewrite or compress request bodies at the proxy for `POST /api/v1/payment
 - [ ] `APP_URL` is the real frontend URL (it is also the only allowed CORS origin) and `API_URL` the real API URL, both `https://`
 - [ ] `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM` are a real SMTP account, `MAIL_TIME_ZONE` is set
 - [ ] `TRUST_PROXY_HOPS` matches the number of proxies (section 9.4)
+- [ ] `AUTO_VERIFY_EMAIL=false` once `MAIL_*` is a real SMTP account. `true` is only the temporary demo setting for a server without SMTP (the startup log says "Email verification is OFF"); accounts created while it was on stay verified without a confirmed email
 - [ ] `PAYMENT_MODE` is what you mean: `simulated` for the demo (with a 32+ character `PAYMENT_WEBHOOK_SECRET`; the startup log warns that payments are simulated), `disabled` otherwise
 - [ ] The storage folder is a persistent volume writable by the `node` user (section 9.3)
 - [ ] Migrations ran before the new version started; the first admin exists

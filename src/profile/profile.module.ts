@@ -12,6 +12,9 @@ import { UserCategory } from './user-category.entity.js';
 import { CategoriesModule } from '../categories/categories.module.js';
 import { ProfileCategoriesController } from './profile-categories.controller.js';
 import { ProfileCategoriesService } from './profile-categories.service.js';
+import { StorageModule } from '../storage/storage.module.js';
+import { PhotoController } from './photo.controller.js';
+import { ProfilePhotoService } from './profile-photo.service.js';
 
 @Module({
   imports: [
@@ -20,9 +23,10 @@ import { ProfileCategoriesService } from './profile-categories.service.js';
     WalletModule,
     SettingsModule,
     CategoriesModule,
+    StorageModule,
   ],
-  controllers: [MeController, LinksController, ProfileCategoriesController],
-  providers: [ProfileService, LinksService, ProfileCategoriesService],
+  controllers: [MeController, LinksController, ProfileCategoriesController, PhotoController],
+  providers: [ProfileService, LinksService, ProfileCategoriesService, ProfilePhotoService],
   exports: [ProfileService, LinksService, ProfileCategoriesService],
 })
 export class ProfileModule {}

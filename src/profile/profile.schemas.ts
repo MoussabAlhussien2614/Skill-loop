@@ -41,3 +41,10 @@ export const updateLinkSchema = z.strictObject({
     url: linkUrl.optional(),
 });
 export type UpdateLinkInput = z.infer<typeof updateLinkSchema>;
+
+export const addProfileCategorySchema = z.strictObject({
+  categoryId: z.uuid(),
+  /** Only for the "Other" category (2 to 50 characters). */
+  customName: z.string().trim().min(2).max(50).optional(),
+});
+export type AddProfileCategoryInput = z.infer<typeof addProfileCategorySchema>;

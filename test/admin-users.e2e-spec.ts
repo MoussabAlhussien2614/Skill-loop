@@ -193,6 +193,14 @@ describe('Admin members (e2e, ADM-05, ADM-06)', () => {
         .set(await signIn(app, reem))
         .expect(200);
       const pendingAsReceiver = await book(reem, ziadService.id);
+      // The setup emails are sent in the background: wait for all of them
+      // (2 requests to Reem, Lina's acceptance, 1 request to Ziad) before
+      // clearing, or a late one lands after the clear and is counted below.
+      await vi.waitFor(() => {
+        expect(mail.to(reem.email)).toHaveLength(2);
+        expect(mail.to(lina.email)).toHaveLength(1);
+        expect(mail.to(ziad.email)).toHaveLength(1);
+      });
       mail.clear();
 
       const res = await suspend(reem.id).expect(200);

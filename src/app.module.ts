@@ -22,6 +22,7 @@ import { AdminDashboardModule } from './admin-dashboard/admin-dashboard.module.j
 import { AdminSuggestionsModule } from './admin-suggestions/admin-suggestions.module.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { WalletModule } from './wallet/wallet.module.js';
+import { ProfileModule } from './profile/profile.module.js';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { WalletModule } from './wallet/wallet.module.js';
     AdminSuggestionsModule,
     AdminDashboardModule,
     PaymentsModule,
+    ProfileModule,
     // Development only: the fake gateway's checkout page. Not registered at all in production.
     ConditionalModule.registerWhen(FakeCheckoutModule, isFakeCheckoutEnabled),
   ],

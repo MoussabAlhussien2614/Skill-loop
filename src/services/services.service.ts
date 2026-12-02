@@ -32,7 +32,9 @@ import {
   type ServiceStatus,
 } from './services.constants.js';
 import {
+  ServiceCardResponse,
   toService,
+  toServiceCard,
   type CreateServiceResponse,
   type ServiceResponse,
   type ServiceWithRelations,
@@ -78,7 +80,7 @@ export class ServicesService {
     private readonly settings: SettingsService,
     private readonly gifts: GiftsService,
     private readonly mail: MailService,
-  ) {}
+  ) { }
 
   /**
    * POST /services (SRV-01, SRV-02, SRV-10, SRV-12, SRV-R1). The service and
@@ -94,17 +96,17 @@ export class ServicesService {
     const fields: PricedFields =
       input.type === 'SESSION'
         ? {
-            type: 'SESSION',
-            durationMinutes: input.durationMinutes,
-            level: input.level,
-            complexity: null,
-          }
+          type: 'SESSION',
+          durationMinutes: input.durationMinutes,
+          level: input.level,
+          complexity: null,
+        }
         : {
-            type: 'DELIVERABLE',
-            durationMinutes: null,
-            level: null,
-            complexity: input.complexity,
-          };
+          type: 'DELIVERABLE',
+          durationMinutes: null,
+          level: null,
+          complexity: input.complexity,
+        };
     const suggestedPoints = this.checkPrice(
       category,
       fields,
@@ -321,6 +323,19 @@ export class ServicesService {
     );
   }
 
+  /**
+   * GET /users/{id}: a member's ACTIVE services as cards, newest first. The member can have only
+   * a limited number of active services (SRV-R3), so the list needs no paging.
+   */
+  async listActiveCardsOfProvider(providerId: string): Promise<ServiceCardResponse[]> {
+    const rows = await this.dataSource.getRepository(Service).find({
+      where: { providerId, status: 'ACTIVE' },
+      relations: { provider: true, category: true },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+    return (rows as ServiceWithRelations[]).map(toServiceCard);
+  }
+
   // --- rules ---------------------------------------------------------------
 
   /** SRV-R1, SRV-R2: the price must be inside the allowed range (3.4). Returns the suggested price. */
@@ -333,10 +348,10 @@ export class ServicesService {
     const input: PricingInput =
       fields.type === 'SESSION'
         ? {
-            type: 'SESSION',
-            durationMinutes: fields.durationMinutes!,
-            level: fields.level!,
-          }
+          type: 'SESSION',
+          durationMinutes: fields.durationMinutes!,
+          level: fields.level!,
+        }
         : { type: 'DELIVERABLE', complexity: fields.complexity! };
     // calculate() also refuses a session length that isn't in the setting (400).
     const quote = this.pricing.calculate(category, input, config);

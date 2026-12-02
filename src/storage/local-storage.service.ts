@@ -4,6 +4,7 @@ import { dirname, resolve, sep } from 'node:path';
 import { CONTENT_TYPE_BY_EXTENSION, type ImageType } from './image-type.js';
 import {
   DEFAULT_LINK_TTL_SECONDS,
+  PUBLIC_FOLDERS,
   StorageService,
   type StoredFileInput,
 } from './storage.service.js';
@@ -137,5 +138,20 @@ export class LocalStorageService extends StorageService {
     return createHmac('sha256', this.options.signingKey)
       .update(`${key}\n${expires}`)
       .digest('base64url');
+  }
+
+  isPublic(key: string): boolean {
+    const match = KEY.exec(key);
+    return match !== null && PUBLIC_FOLDERS.includes(match[1]);
+  }
+
+  publicUrl(key: string): string {
+    if (!this.isPublic(key)) throw new Error(`Key "${key}" is not in a public folder`);
+    return `${this.options.apiUrl.replace(/\/$/, '')}/api/v1/files/${key}`;
+  }
+
+  keyFromPublicUrl(url: string): string | null {
+    const match = /\/api\/v1\/files\/([a-z0-9-]+\/[0-9a-f-]{36}\.[a-z]+)$/.exec(url.split('?')[0]);
+    return match && this.isPublic(match[1]) ? match[1] : null;
   }
 }

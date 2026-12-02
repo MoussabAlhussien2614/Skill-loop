@@ -34,7 +34,7 @@ describe('My categories (e2e)', () => {
 
     const res = await add(tokens, { categoryId: normalIds[0] }).expect(201);
     expect(res.body).toMatchObject({ customName: null, category: { id: normalIds[0], isOther: false } });
-    expect(Object.keys(res.body.category).sort()).toEqual(['icon', 'id', 'isOther', 'nameAr', 'nameEn', 'sortOrder']);
+    expect(Object.keys(res.body.category).sort()).toEqual(['icon', 'id', 'isOther', 'nameAr', 'nameEn','slug', 'sortOrder']);
 
     const after = await list(tokens).expect(200);
     expect(after.body.data).toHaveLength(1);

@@ -175,3 +175,26 @@ describe('LocalStorageService', () => {
     ).toThrow('32');
   });
 });
+
+describe('public folders', () => {
+  const service = new LocalStorageService({ root: '/tmp/files', signingKey: 'k'.repeat(32), apiUrl: 'http://api.test/' });
+  const avatar = 'avatars/3f6c2a9e-8b1d-4c7a-9e2f-1a2b3c4d5e6f.webp';
+  const evidence = 'disputes/3f6c2a9e-8b1d-4c7a-9e2f-1a2b3c4d5e6f.png';
+
+  it('knows which keys are public', () => {
+    expect(service.isPublic(avatar)).toBe(true);
+    expect(service.isPublic(evidence)).toBe(false);
+    expect(service.isPublic('avatars/../secret.png')).toBe(false);
+  });
+
+  it('gives a link without a signature for a public key only', () => {
+    expect(service.publicUrl(avatar)).toBe(`http://api.test/api/v1/files/${avatar}`);
+    expect(() => service.publicUrl(evidence)).toThrow();
+  });
+
+  it('reads the key back from a link, whatever its host', () => {
+    expect(service.keyFromPublicUrl(`https://old.example.com/api/v1/files/${avatar}`)).toBe(avatar);
+    expect(service.keyFromPublicUrl(`https://x.test/api/v1/files/${evidence}`)).toBeNull();
+    expect(service.keyFromPublicUrl('https://x.test/anything')).toBeNull();
+  });
+});

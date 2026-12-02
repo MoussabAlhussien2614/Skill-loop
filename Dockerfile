@@ -22,6 +22,11 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 
+# Uploaded files: STORAGE_LOCAL_ROOT defaults to ./storage, which is /app/storage
+# here. The app creates it at startup and fails if it cannot, and /app belongs to
+# root, so prepare it for the node user. Mount a persistent volume on it.
+RUN mkdir -p /app/storage && chown node:node /app/storage
+
 USER node
 EXPOSE 3000
 

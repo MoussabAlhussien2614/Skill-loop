@@ -275,12 +275,11 @@ Migrations must be backward compatible with the version that is still running wh
 Files are stored on local disk (`STORAGE_LOCAL_ROOT`), outside the web root and served only through signed links.
 
 - **Mount a persistent volume.** A container's own disk is lost on every redeploy, which would delete every uploaded screenshot.
-- **The folder must be writable by the `node` user.** The app creates the folder at startup and fails to start if it cannot. The current `Dockerfile` does not prepare one, and `/app` is owned by root, so with the default `./storage` the container will not start. Fix it by adding this before `USER node` in the runtime stage:
+- **The folder must be writable by the `node` user.** The app creates the folder at startup and fails to start if it cannot. `/app` is owned by root, so the `Dockerfile` prepares the default folder before `USER node`:
   ```dockerfile
-  RUN mkdir -p /data/storage && chown node:node /data/storage
-  ENV STORAGE_LOCAL_ROOT=/data/storage
+  RUN mkdir -p /app/storage && chown node:node /app/storage
   ```
-  A named volume mounted at `/data/storage` then inherits that ownership the first time it is created.
+  Keep `STORAGE_LOCAL_ROOT` unset (or `./storage`) and mount a named volume at `/app/storage`; the volume inherits that ownership the first time it is created. If you point `STORAGE_LOCAL_ROOT` elsewhere, that folder must also be writable by `node`.
 - **One instance, or one shared disk.** Local storage cannot be shared between separate servers. To run several instances you need a shared volume or an S3-style storage class (the storage module is built so another class can replace `LocalStorageService` without touching other modules).
 - **Set the same `STORAGE_SIGNING_KEY` on every instance and keep it stable.** Changing it makes every existing file link stop working.
 - Back up the volume together with the database.

@@ -8,16 +8,21 @@ import { SettingsModule } from '../settings/settings.module.js';
 import { LinksController } from './links.controller.js';
 import { LinksService } from './links.service.js';
 import { UserLink } from './user-link.entity.js';
+import { UserCategory } from './user-category.entity.js';
+import { CategoriesModule } from '../categories/categories.module.js';
+import { ProfileCategoriesController } from './profile-categories.controller.js';
+import { ProfileCategoriesService } from './profile-categories.service.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserLink]),
+    TypeOrmModule.forFeature([UserLink, UserCategory]),
     UsersModule,
     WalletModule,
     SettingsModule,
+    CategoriesModule,
   ],
-  controllers: [MeController, LinksController],
-  providers: [ProfileService, LinksService],
-  exports: [ProfileService, LinksService],
+  controllers: [MeController, LinksController, ProfileCategoriesController],
+  providers: [ProfileService, LinksService, ProfileCategoriesService],
+  exports: [ProfileService, LinksService, ProfileCategoriesService],
 })
 export class ProfileModule {}

@@ -560,9 +560,11 @@ describe('Bookings (real database)', () => {
 
       expect(await jobs.sendReminders()).toBe(1);
       expect(await jobs.sendReminders()).toBe(0);
+      // Only the reminders: a "scheduled" email sent in the background can land after the clear.
+      const reminders = (user: User) => subjects(user).filter((s) => s.startsWith('Reminder:'));
       await vi.waitFor(() => {
-        expect(subjects(samer)).toEqual(['Reminder: "IELTS speaking practice" session']);
-        expect(subjects(reem)).toEqual(['Reminder: "IELTS speaking practice" session']);
+        expect(reminders(samer)).toEqual(['Reminder: "IELTS speaking practice" session']);
+        expect(reminders(reem)).toEqual(['Reminder: "IELTS speaking practice" session']);
       });
 
       await bookings.schedule(reem.id, soon, { scheduledAt: new Date(Date.now() + 20 * HOUR) });

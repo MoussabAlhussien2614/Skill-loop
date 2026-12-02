@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
 import { AppException } from '../common/app.exception.js';
@@ -21,7 +21,7 @@ import { Env } from '../config/env.validation.js';
 import { isUniqueViolation } from '../common/db-errors.js';
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly dataSource: DataSource,
@@ -37,6 +37,15 @@ export class AuthService {
     private readonly limiter: RateLimiter,
     private readonly config: ConfigService<Env, true>,
   ) { }
+
+  /** One clear line at startup while the temporary demo setting is on, like the payment warning. */
+  onModuleInit(): void {
+    if (this.shouldAutoVerifyEmail()) {
+      new Logger('AuthService').warn(
+        'Email verification is OFF: temporary demo setting (AUTO_VERIFY_EMAIL=true). Set it to false once real SMTP works.',
+      );
+    }
+  }
 
   /** AUTH-01, AUTH-02: create the account, send the verification email, log the member in. */
   async register(input: RegisterInput, ip: string, language: Language, userAgent: string | null) {
@@ -84,10 +93,12 @@ export class AuthService {
     void this.mail.sendVerifyEmail(user, token);
   }
 
+  /**
+   * Temporary demo setting: only AUTO_VERIFY_EMAIL decides (false when missing), production
+   * included, because the demo server runs with NODE_ENV=production and has no SMTP yet.
+   */
   private shouldAutoVerifyEmail(): boolean {
-    const nodeEnv = this.config.get('NODE_ENV', { infer: true });
-    const autoVerify = this.config.get('AUTO_VERIFY_EMAIL', { infer: true });
-    return nodeEnv !== 'production' && autoVerify === true;
+    return this.config.get('AUTO_VERIFY_EMAIL', { infer: true }) === true;
   }
 
   private async createAccount(

@@ -97,6 +97,17 @@ describe('envSchema: PAYMENT_MODE', () => {
     expect(envSchema.parse({ ...valid, AUTO_VERIFY_EMAIL: 'false' }).AUTO_VERIFY_EMAIL).toBe(false);
   });
 
+  it('accepts AUTO_VERIFY_EMAIL=true in production (temporary demo setting, no SMTP yet)', () => {
+    const res = envSchema.safeParse({
+      ...valid,
+      NODE_ENV: 'production',
+      STORAGE_SIGNING_KEY: 'k'.repeat(32),
+      AUTO_VERIFY_EMAIL: 'true',
+    });
+    expect(res.success).toBe(true);
+    expect(res.data?.AUTO_VERIFY_EMAIL).toBe(true);
+  });
+
   //when we have a real mail service we should uncomment this code:
   /*
   it('rejects AUTO_VERIFY_EMAIL=true in production', () => {

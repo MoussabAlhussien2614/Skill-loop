@@ -28,7 +28,7 @@ const DEFAULTS = {
   'dispute.provider_response_hours': 48,
   'review.window_days': 14,
   'limits.max_active_services': 10,
-  'limits.max_skills_per_kind': 10,
+  'limits.max_profile_categories': 10,
   'limits.max_links': 10,
   'upload.max_image_mb': 5,
   'auth.access_token_minutes': 15,

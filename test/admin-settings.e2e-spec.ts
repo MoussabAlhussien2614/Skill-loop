@@ -52,9 +52,10 @@ describe('Admin settings (e2e, ADM-10)', () => {
         INTERMEDIATE: 1.25,
         EXPERT: 1.5,
       },
-      'limits.max_skills_per_kind': 10,
+      'limits.max_profile_categories': 10,
       'auth.access_token_minutes': 15,
     });
+    expect(res.body).not.toHaveProperty('limits.max_skills_per_kind');
 
     const forbidden = await http()
       .get('/api/v1/admin/settings')
@@ -122,6 +123,33 @@ describe('Admin settings (e2e, ADM-10)', () => {
         'pricing.provider_adjust_percent': 20,
         'services.session_durations': [60, 120],
       }).expect(200);
+    }
+  });
+
+  it('PATCH: limits.max_profile_categories is accepted (min 1); the old skills key is 400', async () => {
+    try {
+      const res = await http()
+        .patch('/api/v1/admin/settings')
+        .set(adminAuth)
+        .send({ 'limits.max_profile_categories': 12 })
+        .expect(200);
+      expect(res.body['limits.max_profile_categories']).toBe(12);
+
+      for (const body of [
+        { 'limits.max_profile_categories': 0 },
+        { 'limits.max_skills_per_kind': 10 },
+      ]) {
+        const bad = await http()
+          .patch('/api/v1/admin/settings')
+          .set(adminAuth)
+          .send(body)
+          .expect(400);
+        expect(bad.body.error.details).toEqual([
+          expect.objectContaining({ field: Object.keys(body)[0] }),
+        ]);
+      }
+    } finally {
+      await restore({ 'limits.max_profile_categories': 10 }).expect(200);
     }
   });
 

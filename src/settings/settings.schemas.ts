@@ -50,7 +50,7 @@ export const SETTINGS_SHAPE = {
   'dispute.provider_response_hours': int(1),
   'review.window_days': int(1),
   'limits.max_active_services': int(1),
-  'limits.max_skills_per_kind': int(1),
+  'limits.max_profile_categories': int(1),
   'limits.max_links': int(1),
   'upload.max_image_mb': int(1),
   'auth.access_token_minutes': int(1),

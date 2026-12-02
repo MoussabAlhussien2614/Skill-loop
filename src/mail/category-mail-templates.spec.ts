@@ -4,6 +4,7 @@ const INFO = {
   suggestionName: 'Calligraphy <b>',
   categoryNameAr: 'الخط العربي',
   categoryNameEn: 'Calligraphy',
+  moved: 'SERVICES' as const,
 };
 
 describe('suggestionDecidedContent (SRS 13.2)', () => {
@@ -29,6 +30,30 @@ describe('suggestionDecidedContent (SRS 13.2)', () => {
     );
     expect(mail.text).toContain('التصنيف الموجود: الخط العربي');
     expect(mail.html).toContain('dir="rtl"');
+  });
+
+  it('says what moved: the profile only (button to the profile), or both', () => {
+    const profile = suggestionDecidedContent(
+      'en',
+      'Lina',
+      { ...INFO, decision: 'MERGED', moved: 'PROFILE' },
+      'https://app.test/me',
+    );
+    expect(profile.text).toContain(
+      'Your profile now shows it instead of "Other".',
+    );
+    expect(profile.text).not.toContain('services');
+    expect(profile.html).toContain('My profile');
+
+    const both = suggestionDecidedContent(
+      'ar',
+      'ريم',
+      { ...INFO, decision: 'APPROVED', moved: 'BOTH' },
+      'https://app.test/me/services',
+    );
+    expect(both.text).toContain('نقلنا خدماتك إليه');
+    expect(both.text).toContain('ملفك الشخصي');
+    expect(both.html).toContain('خدماتي');
   });
 
   it('escapes what members typed', () => {

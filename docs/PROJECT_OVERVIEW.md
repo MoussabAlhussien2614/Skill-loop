@@ -122,6 +122,7 @@ What the database itself enforces, beyond what the drawing shows:
 ## Current limits (honest status)
 
 - **Payments are simulated.** No real gateway has been chosen. With `PAYMENT_MODE=simulated` our own checkout page completes the purchase; otherwise buying is switched off.
-- **Google login is not built.** `POST /auth/google` is in the contract (marked "not implemented yet" in `swagger.json`), but the backend has no route for it.
+- **Google login is not built.** `POST /auth/google` is in the contract (marked "not implemented yet" in `swagger.json` since contract 1.4.5), but the backend has no route for it.
+- **Email verification can be switched off temporarily.** On a server without SMTP, `AUTO_VERIFY_EMAIL=true` verifies new accounts at registration and gives the welcome points at once. The app logs a warning at startup while it is on. It must go back to `false` once real email works (see `swagger.json`, `POST /auth/register`).
 - **Rate limiters live in memory.** They are correct for one instance. With several instances they must move to a shared store.
 - **Error messages are English.** Clients translate by the stable `code`.

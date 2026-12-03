@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1120" width="1500" height="1120" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title>Mahara bi Mahara (Skill Loop): roles and permissions</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
+<rect width="1500" height="1120" fill="#ffffff"/>
+<text x="30" y="44" font-size="24" font-weight="700" fill="#0f172a" text-anchor="start">Mahara bi Mahara (Skill Loop): roles and permissions</text>
+<text x="30" y="70" font-size="13.5" font-weight="400" fill="#475569" text-anchor="start">Implemented today: two roles stored in users.role (USER, ADMIN; a CHECK constraint allows nothing else), a global login guard, two route guards, and ownership checks inside the services.</text>
+<text x="30" y="108" font-size="12" font-weight="700" fill="#334155" text-anchor="start">1. HOW EVERY REQUEST IS AUTHORIZED (IN ORDER)</text>
+<rect x="30" y="122" width="640" height="74" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.5"/>
+<rect x="30" y="122" width="5" height="74" rx="2" fill="#0d9488"/>
+<text x="48" y="146" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="start">Route marked @Public()?</text>
+<text x="48" y="166" font-size="12" font-weight="400" fill="#475569" text-anchor="start">yes → no login needed (19 endpoints). The payment webhook checks an HMAC</text>
+<text x="48" y="183" font-size="12" font-weight="400" fill="#475569" text-anchor="start">signature instead; /files links check an HMAC-signed, expiring URL.</text>
+<line x1="70" y1="196" x2="70" y2="222" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="30" y="222" width="640" height="108" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="30" y="222" width="5" height="108" rx="2" fill="#2563eb"/>
+<text x="48" y="246" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="start">Global JWT guard (JwtAuth, @nestjs/authentication)</text>
+<text x="48" y="266" font-size="12" font-weight="400" fill="#475569" text-anchor="start">Bearer access token, 15 minutes, signed with JWT_SECRET (sub = user id).</text>
+<text x="48" y="283" font-size="12" font-weight="400" fill="#475569" text-anchor="start">Loads the user from PostgreSQL on every request: a suspended member or a</text>
+<text x="48" y="300" font-size="12" font-weight="400" fill="#475569" text-anchor="start">changed role takes effect at once. No token → 401 UNAUTHENTICATED;</text>
+<text x="48" y="317" font-size="12" font-weight="400" fill="#475569" text-anchor="start">bad/expired token or user not ACTIVE → 401 INVALID_TOKEN.</text>
+<line x1="70" y1="330" x2="70" y2="356" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="30" y="356" width="640" height="91" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<rect x="30" y="356" width="5" height="91" rx="2" fill="#dc2626"/>
+<text x="48" y="380" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="start">Route guard (src/auth/guards)</text>
+<text x="48" y="400" font-size="12" font-weight="400" fill="#475569" text-anchor="start">@RequireAdmin(): role must be ADMIN → else 403 FORBIDDEN (33 endpoints).</text>
+<text x="48" y="417" font-size="12" font-weight="400" fill="#475569" text-anchor="start">@RequireVerified(): email verified AND phone added → else 403</text>
+<text x="48" y="434" font-size="12" font-weight="400" fill="#475569" text-anchor="start">EMAIL_NOT_VERIFIED / PHONE_REQUIRED (3 endpoints; 2 more check it in the service).</text>
+<line x1="70" y1="447" x2="70" y2="473" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="30" y="473" width="640" height="91" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<rect x="30" y="473" width="5" height="91" rx="2" fill="#7c3aed"/>
+<text x="48" y="497" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="start">Service checks (inside the database transaction)</text>
+<text x="48" y="517" font-size="12" font-weight="400" fill="#475569" text-anchor="start">Ownership / participation on the row, read with a lock where it changes:</text>
+<text x="48" y="534" font-size="12" font-weight="400" fill="#475569" text-anchor="start">not yours → 403 FORBIDDEN, unknown or malformed id → 404 NOT_FOUND.</text>
+<text x="48" y="551" font-size="12" font-weight="400" fill="#475569" text-anchor="start">Verified status re-checked on the locked user row (assertVerifiedMember).</text>
+<line x1="70" y1="564" x2="70" y2="590" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="30" y="590" width="640" height="57" rx="10" fill="#f8fafc" stroke="#334155" stroke-width="1.5"/>
+<rect x="30" y="590" width="5" height="57" rx="2" fill="#334155"/>
+<text x="48" y="614" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="start">Handler runs</text>
+<text x="48" y="634" font-size="12" font-weight="400" fill="#475569" text-anchor="start">Admin writes are recorded in admin_actions (who, what, target, details).</text>
+<text x="710" y="108" font-size="12" font-weight="700" fill="#334155" text-anchor="start">2. WHO CAN CALL WHAT (93 IMPLEMENTED ENDPOINTS)</text>
+<rect x="710" y="122" width="760" height="34" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="722" y="144" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">Access level</text>
+<text x="892" y="144" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">Rule in code</text>
+<text x="1102" y="144" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">#</text>
+<text x="1142" y="144" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">What it covers</text>
+<rect x="710" y="156" width="760" height="70" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="710" y="156" width="5" height="70" fill="#0d9488"/>
+<text x="724" y="180" font-size="13" font-weight="700" fill="#0d9488" text-anchor="start">Anyone</text>
+<text x="892" y="180" font-size="12" font-weight="400" fill="#0f172a" text-anchor="start">@Public()</text>
+<text x="1102" y="180" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">19</text>
+<text x="1142" y="178" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">browse categories, services, reviews, public</text>
+<text x="1142" y="194" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">profiles, point packages; register, login,</text>
+<text x="1142" y="210" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">refresh, password reset; health; webhook</text>
+<rect x="710" y="226" width="760" height="70" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="710" y="226" width="5" height="70" fill="#2563eb"/>
+<text x="724" y="250" font-size="13" font-weight="700" fill="#2563eb" text-anchor="start">Member (USER)</text>
+<text x="892" y="250" font-size="12" font-weight="400" fill="#0f172a" text-anchor="start">global JWT guard</text>
+<text x="892" y="267" font-size="12" font-weight="400" fill="#0f172a" text-anchor="start">(any logged-in account)</text>
+<text x="1102" y="250" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">36</text>
+<text x="1142" y="248" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">own profile, photo, links, skill categories;</text>
+<text x="1142" y="264" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">wallet; booking actions; disputes; reviews;</text>
+<text x="1142" y="280" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">find a swap; price quote; own payments</text>
+<rect x="710" y="296" width="760" height="70" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="710" y="296" width="5" height="70" fill="#7c3aed"/>
+<text x="724" y="320" font-size="13" font-weight="700" fill="#7c3aed" text-anchor="start">Verified member</text>
+<text x="892" y="320" font-size="12" font-weight="400" fill="#0f172a" text-anchor="start">+ @RequireVerified()</text>
+<text x="892" y="337" font-size="12" font-weight="400" fill="#0f172a" text-anchor="start">or service re-check</text>
+<text x="1102" y="320" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">5</text>
+<text x="1142" y="318" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">POST /services, PATCH /services/{id},</text>
+<text x="1142" y="334" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">POST /bookings, POST /payments,</text>
+<text x="1142" y="350" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">POST /me/verification</text>
+<rect x="710" y="366" width="760" height="70" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="710" y="366" width="5" height="70" fill="#dc2626"/>
+<text x="724" y="390" font-size="13" font-weight="700" fill="#dc2626" text-anchor="start">Admin (ADMIN)</text>
+<text x="892" y="390" font-size="12" font-weight="400" fill="#0f172a" text-anchor="start">+ @RequireAdmin()</text>
+<text x="892" y="407" font-size="12" font-weight="400" fill="#0f172a" text-anchor="start">on the controller</text>
+<text x="1102" y="390" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">33</text>
+<text x="1142" y="388" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">/admin/*: dashboard, members (suspend,</text>
+<text x="1142" y="404" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">points), catalog, suggestions, services,</text>
+<text x="1142" y="420" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">bookings, disputes, payments, settings…</text>
+<text x="710" y="456" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">“Verified member” is a state of a USER account, not a separate role. An admin is not counted as a member</text>
+<text x="710" y="473" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">on the dashboard. Admins cannot be suspended and cannot adjust their own points (403).</text>
+<text x="710" y="506" font-size="12" font-weight="700" fill="#334155" text-anchor="start">3. OWNERSHIP RULES CHECKED IN THE SERVICES</text>
+<rect x="710" y="520" width="760" height="36" rx="6" fill="#faf5ff" stroke="#e9d5ff" stroke-width="1.5"/>
+<text x="722" y="543" font-size="12.5" font-weight="700" fill="#6d28d9" text-anchor="start">Services</text>
+<text x="810" y="543" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">only the provider edits it or changes its status; nobody can book their own service (CANNOT_BOOK_OWN_SERVICE)</text>
+<rect x="710" y="562" width="760" height="36" rx="6" fill="#faf5ff" stroke="#e9d5ff" stroke-width="1.5"/>
+<text x="722" y="585" font-size="12.5" font-weight="700" fill="#6d28d9" text-anchor="start">Bookings</text>
+<text x="810" y="585" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">only the two sides (receiver, provider) can read or act; each action is limited to its side, e.g. only the provider accepts</text>
+<rect x="710" y="604" width="760" height="36" rx="6" fill="#faf5ff" stroke="#e9d5ff" stroke-width="1.5"/>
+<text x="722" y="627" font-size="12.5" font-weight="700" fill="#6d28d9" text-anchor="start">Disputes</text>
+<text x="810" y="627" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">only the receiver opens one, only the provider responds, both can read; only an admin resolves</text>
+<rect x="710" y="646" width="760" height="36" rx="6" fill="#faf5ff" stroke="#e9d5ff" stroke-width="1.5"/>
+<text x="722" y="669" font-size="12.5" font-weight="700" fill="#6d28d9" text-anchor="start">Payments</text>
+<text x="810" y="669" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">a member reads only their own payments; points are credited by the signed webhook, once per payment</text>
+<rect x="710" y="688" width="760" height="36" rx="6" fill="#faf5ff" stroke="#e9d5ff" stroke-width="1.5"/>
+<text x="722" y="711" font-size="12.5" font-weight="700" fill="#6d28d9" text-anchor="start">Profile</text>
+<text x="810" y="711" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">links, photo and skill categories are always read and changed through the logged-in member&#x27;s id</text>
+<rect x="710" y="730" width="760" height="36" rx="6" fill="#faf5ff" stroke="#e9d5ff" stroke-width="1.5"/>
+<text x="722" y="753" font-size="12.5" font-weight="700" fill="#6d28d9" text-anchor="start">Sessions</text>
+<text x="810" y="753" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">suspending a member cancels their PENDING bookings, revokes refresh tokens; the access token stops at once</text>
+<rect x="30" y="812" width="1440" height="278" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="2" stroke-dasharray="8 6"/>
+<rect x="50" y="799" width="250" height="26" rx="13" fill="#d97706"/>
+<text x="175" y="817" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">PLANNED — NOT IMPLEMENTED</text>
+<text x="50" y="852" font-size="16" font-weight="700" fill="#92400e" text-anchor="start">4. Planned: RBAC with roles and permissions tables</text>
+<text x="50" y="874" font-size="12.5" font-weight="400" fill="#475569" text-anchor="start">Replaces the fixed USER/ADMIN check with permissions stored in the database. Nothing below exists in the code or the database yet.</text>
+<rect x="50" y="898" width="260" height="87" rx="7" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>
+<path d="M50,905 a7,7 0 0 1 7,-7 h246 a7,7 0 0 1 7,7 v19 h-260 z" fill="#d97706"/>
+<text x="60" y="916" font-size="13" font-weight="700" fill="#ffffff" text-anchor="start">users (existing)</text>
+<text x="60" y="942" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">id  PK</text>
+<text x="60" y="961" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">role_id  FK → roles  (replaces role)</text>
+<text x="60" y="980" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">…</text>
+<rect x="380" y="898" width="260" height="87" rx="7" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>
+<path d="M380,905 a7,7 0 0 1 7,-7 h246 a7,7 0 0 1 7,7 v19 h-260 z" fill="#d97706"/>
+<text x="390" y="916" font-size="13" font-weight="700" fill="#ffffff" text-anchor="start">roles</text>
+<text x="390" y="942" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">id  PK</text>
+<text x="390" y="961" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">name  UQ  (USER, MODERATOR, ADMIN)</text>
+<text x="390" y="980" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">description</text>
+<rect x="710" y="898" width="260" height="87" rx="7" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>
+<path d="M710,905 a7,7 0 0 1 7,-7 h246 a7,7 0 0 1 7,7 v19 h-260 z" fill="#d97706"/>
+<text x="720" y="916" font-size="13" font-weight="700" fill="#ffffff" text-anchor="start">role_permissions</text>
+<text x="720" y="942" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">role_id  FK → roles</text>
+<text x="720" y="961" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">permission_id  FK → permissions</text>
+<text x="720" y="980" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">PK (role_id, permission_id)</text>
+<rect x="1040" y="898" width="260" height="87" rx="7" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>
+<path d="M1040,905 a7,7 0 0 1 7,-7 h246 a7,7 0 0 1 7,7 v19 h-260 z" fill="#d97706"/>
+<text x="1050" y="916" font-size="13" font-weight="700" fill="#ffffff" text-anchor="start">permissions</text>
+<text x="1050" y="942" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">id  PK</text>
+<text x="1050" y="961" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">key  UQ  e.g. disputes:resolve</text>
+<text x="1050" y="980" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start">description</text>
+<line x1="310" y1="947" x2="380" y2="947" stroke="#92400e" stroke-width="1.6"/>
+<text x="345.0" y="940" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">N : 1</text>
+<line x1="640" y1="947" x2="710" y2="947" stroke="#92400e" stroke-width="1.6"/>
+<text x="675.0" y="940" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">1 : N</text>
+<line x1="970" y1="947" x2="1040" y2="947" stroke="#92400e" stroke-width="1.6"/>
+<text x="1005.0" y="940" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">N : 1</text>
+<text x="50" y="1010" font-size="12.5" font-weight="400" fill="#0f172a" text-anchor="start">Guard: @RequirePermissions(&#x27;disputes:resolve&#x27;) + a PermissionsGuard that reads the permissions of the user&#x27;s role (loaded with the user on each request, as today).</text>
+<text x="50" y="1032" font-size="12.5" font-weight="400" fill="#0f172a" text-anchor="start">Roles: USER (today&#x27;s member rights), ADMIN (every permission), MODERATOR (a new limited role, for example disputes and reviews only).</text>
+<text x="50" y="1054" font-size="12.5" font-weight="400" fill="#0f172a" text-anchor="start">Migration path: seed USER and ADMIN with exactly today&#x27;s rights, switch @RequireAdmin() routes to permissions one module at a time, keep the e2e 403 tests green, then add MODERATOR.</text>
+</svg>

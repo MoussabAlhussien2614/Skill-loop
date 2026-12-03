@@ -105,6 +105,7 @@ Variables are validated at startup (`src/config/env.validation.ts`). A missing o
 | `npm run migration:generate -- src/database/migrations/Name` | Build, then write a migration from entity changes |
 | `npm run migration:revert` / `migration:show` | Undo the last migration / list them |
 | `npm run seed:admin` | Create or promote the first admin (section 5) |
+| `npm run seed:demo` | **Demo server only:** demo members, services and bookings in every state (section 5.1) |
 | `npm run typeorm -- <command>` | The raw TypeORM CLI on the compiled build (used in production) |
 
 Before opening a pull request: `npm run build && npm run lint && npm test && npm run test:e2e`.
@@ -161,6 +162,29 @@ Notes:
 - In production run it from the built image (section 9.2). It does not need the source code, only the compiled `dist/`.
 - Promoting by SQL also works (`UPDATE users SET role = 'ADMIN' WHERE email = '...'`), and the new role applies on the very next request because the member is read from the database each time.
 
+### 5.1 Demo data (demo server only)
+
+For presenting the system before there are real users: 10 demo members with services, bookings, payments, disputes, reviews and admin decisions **in every state**, so each screen has something to show.
+
+```bash
+# after the migrations and seed-admin (it needs an admin)
+DEMO_SEED_CONFIRM=yes npm run seed:demo
+
+# demo server, from the image
+docker run --rm --env-file .env.production -e DEMO_SEED_CONFIRM=yes \
+  skill-loop-api node dist/database/seed-demo.js
+```
+
+- **Every demo account has the same public password, `Demo12345`**, and an email ending in `@demo.skillloop.test`. The script prints the accounts and what each one shows. **Never run it on a server with real users** (section 9.6).
+- It refuses to run without `DEMO_SEED_CONFIRM=yes`, without an admin, or when demo accounts already exist (then it changes nothing). To start over: empty the database, run the migrations, `seed-admin`, then `seed-demo`.
+- It uses the app's own services, as if the members and the admin had clicked, so balances, holds, the wallet ledger, ratings and the admin log are consistent. The admin decisions are made by the oldest active admin.
+- It sends no email: it forces `MAIL_HOST` empty for its own run, so even with SMTP configured, nothing leaves.
+- It does not depend on `AUTO_VERIFY_EMAIL`: the data is the same either way. Payments need `PAYMENT_MODE=simulated`; otherwise they are skipped and the script says so.
+- It runs without the scheduler: states that need time to pass (an expired request, an auto-completed delivery, an expired payment) get their dates moved, then the script calls the jobs itself, in order.
+- The states that wait for someone (pending requests, deliveries to confirm, the pending payment) stay open for **14 days**; after that the normal jobs move them on. Re-seed for a later presentation.
+- Not included: profile photos and dispute images.
+- The content is in `src/database/demo/demo-content.ts`.
+
 ---
 
 ## 6. Tests
@@ -196,9 +220,9 @@ src/
   main.ts            starts the app (rawBody on: the payment webhook needs the exact bytes)
   app.setup.ts       global setup: /api/v1 prefix, validation pipe, error filter, CORS, proxy
   config/            environment validation
-  core/              global modules (config, database, scheduler)
+  core/              global modules (config, database, scheduler; a variant without the scheduler for scripts)
   common/            error filter, AppException, rate limiter, language, pagination
-  database/          data source, entities list, migrations, seed-admin script
+  database/          data source, entities list, migrations, seed-admin and seed-demo scripts (demo/: the demo data)
   auth/              register, login, tokens, password recovery, guards
   users/ admin-users/  member accounts and admin member management
   categories/ pricing/ matching/   skill categories, price quotes, matches between members
@@ -277,6 +301,10 @@ docker run --rm --env-file .env.production skill-loop-api npm run typeorm -- mig
 docker run --rm --env-file .env.production \
   -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD='a-long-password' \
   skill-loop-api node dist/database/seed-admin.js
+
+# 2b. DEMO server only, once: demo data (section 5.1). Never with real users.
+docker run --rm --env-file .env.production -e DEMO_SEED_CONFIRM=yes \
+  skill-loop-api node dist/database/seed-demo.js
 
 # 3. start (or replace) the app
 docker run -d --name skill-loop-api -p 3000:3000 --env-file .env.production \
@@ -357,6 +385,7 @@ Do not rewrite or compress request bodies at the proxy for `POST /api/v1/payment
 - [ ] The storage folder is a persistent volume writable by the `node` user (section 9.3)
 - [ ] Migrations ran before the new version started; the first admin exists
 - [ ] The ADMIN_* variables are not left in any environment file
+- [ ] Before real users: empty the database, run the migrations, then seed-admin; never run seed-demo there (its accounts share a public password)
 
 ### 9.7 Not ready for production yet
 

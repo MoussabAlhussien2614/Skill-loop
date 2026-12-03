@@ -24,26 +24,34 @@ import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { WalletModule } from './wallet/wallet.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 
+/**
+ * The feature modules, without the infrastructure (CoreModule). The seed-demo
+ * script imports the same list with CoreWithoutSchedulerModule.
+ */
+export const FEATURE_MODULES = [
+  AuthModule,
+  MailModule,
+  StorageModule,
+  CategoriesModule,
+  PricingModule,
+  ServicesModule,
+  BookingsModule,
+  DisputesModule,
+  ReviewsModule,
+  MatchingModule,
+  WalletModule,
+  VerificationModule,
+  AdminUsersModule,
+  AdminSuggestionsModule,
+  AdminDashboardModule,
+  PaymentsModule,
+  ProfileModule,
+];
+
 @Module({
   imports: [
     CoreModule,
-    AuthModule,
-    MailModule,
-    StorageModule,
-    CategoriesModule,
-    PricingModule,
-    ServicesModule,
-    BookingsModule,
-    DisputesModule,
-    ReviewsModule,
-    MatchingModule,
-    WalletModule,
-    VerificationModule,
-    AdminUsersModule,
-    AdminSuggestionsModule,
-    AdminDashboardModule,
-    PaymentsModule,
-    ProfileModule,
+    ...FEATURE_MODULES,
     // The simulated checkout page: registered only when PAYMENT_MODE=simulated.
     ConditionalModule.registerWhen(FakeCheckoutModule, isFakeCheckoutEnabled),
   ],

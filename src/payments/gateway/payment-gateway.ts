@@ -6,7 +6,7 @@ export interface CheckoutRequest {
   /** Always from the database, never from the request (PAY-R1). */
   amountCents: number;
   currency: string;
-  /** Shown on the gateway page, e.g. "Starter: 220 points". */
+  /** Shown on the gateway page, e.g. "Starter: 150 points". */
   description: string;
   /** Where the gateway sends the member back (our website, PAY-08). */
   returnUrl: string;

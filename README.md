@@ -11,6 +11,22 @@ Backend of a skill-exchange platform. Members offer skills as services (a live s
 | Business rules | the SRS (rule ids like `AUTH-04`, `WAL-R4` appear in code comments) |
 | Auth details | [`docs/auth.md`](docs/auth.md) |
 
+## Project documents
+
+| # | Document | What it shows |
+|---|---|---|
+| 1 | [Project overview](docs/PROJECT_OVERVIEW.md) | Goal, main features, architecture, components, database, technology |
+| 2 | [System design](docs/system-design.svg) | Components of the system and how they communicate |
+| 3 | [swagger.json](docs/swagger.json) | OpenAPI 3.0 documentation of the API (also served at `/api/docs` outside production) |
+| 4 | [Database design (ERD)](docs/database/erd.svg) | All 19 tables, columns and foreign keys, drawn from the migrated schema |
+| 5 | [Testing](docs/testing/README.md) | Test types and scope, latest results (704 tests passing); the tests are in [`test/`](test) and `src/**/*.spec.ts` |
+| 6 | [CI/CD](docs/CI-CD.md) | The CI checks, the Docker build, image publishing and the release steps |
+| 7 | [Performance optimization](docs/PERFORMANCE.md) | Performance work that is in the code, and what is not done yet |
+| 8 | [Roles and permissions](docs/roles-permissions.md) ([diagram](docs/roles-permissions.svg)) | USER/ADMIN roles, guards, ownership checks; planned RBAC |
+| 9 | [AI tools](docs/AI_TOOLS.md) | AI tools used during development and how their output was checked |
+
+Source code: [`src/`](src) (one folder per module), tests: [`test/`](test), pipelines: [`.github/workflows/`](.github/workflows).
+
 ---
 
 ## 1. Quick start

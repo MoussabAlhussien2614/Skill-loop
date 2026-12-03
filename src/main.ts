@@ -1,10 +1,17 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
-import { configureApp } from './app.setup.js';
+import { configureApp, configureCors, configureProxy } from './app.setup.js';
+import { configureApiDocs } from './api-docs/api-docs.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: the payment webhook verifies its signature on the exact bytes (PAY-R3).
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   configureApp(app);
+  configureCors(app);
+  configureProxy(app);
+  // Development only: the API contract at /api/docs (skipped in production or without docs/).
+  configureApiDocs(app);
   await app.listen(process.env.PORT ?? 3000);
 }
 await bootstrap();

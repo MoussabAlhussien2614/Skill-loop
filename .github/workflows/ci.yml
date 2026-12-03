@@ -1,0 +1,80 @@
+name: CI
+
+# Lint, build, unit tests and e2e tests against a throwaway PostgreSQL.
+# Every value below is a fake, CI-only setting: no repository secrets are used.
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # This job name is what branch protection will list as the required status check.
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: skillloop
+          POSTGRES_PASSWORD: skillloop
+          # test/global-setup.ts refuses any database whose name does not end in _test.
+          POSTGRES_DB: skill_loop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U skillloop -d skill_loop_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://skillloop:skillloop@localhost:5432/skill_loop_test
+      JWT_SECRET: ci-only-jwt-secret-not-a-real-secret-0000
+      STORAGE_SIGNING_KEY: ci-only-storage-signing-key-not-a-real-secret
+      APP_URL: http://localhost:5173
+      API_URL: http://localhost:3000
+      PAYMENT_MODE: disabled
+      MAIL_TIME_ZONE: UTC
+      # The e2e files register more members than the default limit of 10 per hour.
+      REGISTER_LIMIT_PER_HOUR: '1000'
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      # The runner context is not available in job-level env, so set it here.
+      - name: Use a temporary storage folder
+        run: echo "STORAGE_LOCAL_ROOT=$RUNNER_TEMP/storage" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Migrations
+        run: npm run migration:run
+
+      - name: E2E tests
+        run: npm run test:e2e

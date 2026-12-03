@@ -154,6 +154,78 @@ describe('Gift points and wallet (real database)', () => {
       ).toBeNull();
       expect((await reloadUser(dataSource, second.id)).pointsAvailable).toBe(0);
     });
+
+    it('changes the balance only through WalletService.apply (WAL-R3)', async () => {
+      const user = await insertUser(dataSource, {
+        pointsAvailable: 10,
+        pointsHeld: 7,
+      });
+      const apply = vi.spyOn(wallet, 'apply');
+
+      try {
+        expect(
+          await dataSource.transaction((m) =>
+            welcome.grantIfEligible(m, user.id),
+          ),
+        ).toBe(150);
+        expect(apply).toHaveBeenCalledTimes(1);
+        expect(apply).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            userId: user.id,
+            type: 'WELCOME_BONUS',
+            availableChange: 150,
+          }),
+        );
+
+        // Asking again grants nothing and never reaches the wallet.
+        expect(
+          await dataSource.transaction((m) =>
+            welcome.grantIfEligible(m, user.id),
+          ),
+        ).toBeNull();
+        expect(apply).toHaveBeenCalledTimes(1);
+      } finally {
+        apply.mockRestore();
+      }
+
+      const after = await reloadUser(dataSource, user.id);
+      expect(after.pointsAvailable).toBe(160);
+      expect(after.pointsHeld).toBe(7);
+      expect(after.welcomeGrantedAt).toBeInstanceOf(Date);
+      expect(await transactions(user.id)).toMatchObject([
+        {
+          type: 'WELCOME_BONUS',
+          availableChange: 150,
+          heldChange: 0,
+          availableAfter: 160,
+          heldAfter: 7,
+        },
+      ]);
+    });
+
+    it('is undone with the caller transaction when that fails (WAL-R4)', async () => {
+      const user = await insertUser(dataSource);
+
+      await expect(
+        dataSource.transaction(async (m) => {
+          await welcome.grantIfEligible(m, user.id);
+          throw new Error('signup failed after the welcome gift');
+        }),
+      ).rejects.toThrow('signup failed');
+
+      const after = await reloadUser(dataSource, user.id);
+      expect(after.pointsAvailable).toBe(0);
+      expect(after.welcomeGrantedAt).toBeNull();
+      expect(await transactions(user.id)).toHaveLength(0);
+      expect(await dataSource.getRepository(GiftGrant).count()).toBe(0);
+      // The phone is still free to receive the gift.
+      expect(
+        await dataSource.transaction((m) =>
+          welcome.grantIfEligible(m, user.id),
+        ),
+      ).toBe(150);
+    });
   });
 
   describe('verified badge bonus (3.8, VER-R2)', () => {

@@ -3,11 +3,14 @@ import { EntityManager } from 'typeorm';
 import { SettingsService } from '../settings/settings.service.js';
 import { User } from '../users/user.entity.js';
 import { GiftGrant } from './gift-grant.entity.js';
-import { WalletTransaction } from './wallet-transaction.entity.js';
+import { WalletService } from './wallet.service.js';
 
 @Injectable()
 export class WelcomeService {
-  constructor(private readonly settings: SettingsService) {}
+  constructor(
+    private readonly settings: SettingsService,
+    private readonly wallet: WalletService,
+  ) {}
 
   /**
    * Gives the welcome points when the email is verified AND a phone exists AND the phone
@@ -31,16 +34,9 @@ export class WelcomeService {
       .execute();
     if ((inserted.raw as unknown[]).length === 0) return null;
 
-    const available = user.pointsAvailable + points;
-    await manager.update(User, { id: userId }, { pointsAvailable: available, welcomeGrantedAt: new Date() });
-    await manager.insert(WalletTransaction, {
-      userId,
-      type: 'WELCOME_BONUS',
-      availableChange: points,
-      heldChange: 0,
-      availableAfter: available,
-      heldAfter: user.pointsHeld,
-    });
+    // WalletService is the only code that changes a balance (WAL-R3).
+    await this.wallet.apply(manager, { userId, type: 'WELCOME_BONUS', availableChange: points });
+    await manager.update(User, { id: userId }, { welcomeGrantedAt: new Date() });
     return points;
   }
 }

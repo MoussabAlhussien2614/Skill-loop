@@ -2,7 +2,7 @@ import { PasswordHasher } from '@nestjs/authentication';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { DataSource, Not, In } from 'typeorm';
+import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { AuthTokensService } from '../src/auth/auth-tokens.service.js';
@@ -13,15 +13,17 @@ import {
 } from '../src/payments/gateway/fake-payment-gateway.js';
 import { PaymentGateway } from '../src/payments/gateway/payment-gateway.js';
 import { Payment } from '../src/payments/payment.entity.js';
-import { PointPackage } from '../src/payments/point-package.entity.js';
 import type { User } from '../src/users/user.entity.js';
 import { adminActions } from './helpers/admin.js';
 import { MemoryMailTransport } from './helpers/memory-mail.js';
+import {
+  STARTER_PACKAGE,
+  restoreSeededPackages,
+} from './helpers/point-packages.js';
 import { insertUser, resetDatabase } from './helpers/test-db.js';
 
 const SECRET = 'test-webhook-secret-1234';
-const STARTER = '7a1e5c00-0000-4000-8000-000000000001';
-const SEEDED_CODES = ['STARTER', 'GROWTH', 'SCALE'];
+const STARTER = STARTER_PACKAGE.id;
 const MISSING = '00000000-0000-4000-8000-000000000000';
 
 type Auth = { Authorization: string };
@@ -90,12 +92,7 @@ describe('Points routes: payments and packages (e2e)', () => {
   beforeEach(async () => {
     await resetDatabase(dataSource);
     // Packages survive the reset: drop the ones a test created, restore the seeded ones.
-    const packages = dataSource.getRepository(PointPackage);
-    await packages.delete({ code: Not(In(SEEDED_CODES)) });
-    await packages.update(
-      { code: 'STARTER' },
-      { points: 220, priceCents: 2000, isActive: true, sortOrder: 1 },
-    );
+    await restoreSeededPackages(dataSource);
     member = await insertUser(dataSource, { fullName: 'Samer' });
     memberAuth = await signIn(member);
     adminAuth = await signIn(
@@ -112,8 +109,8 @@ describe('Points routes: payments and packages (e2e)', () => {
       expect(Object.keys(res.body).sort()).toEqual(['checkoutUrl', 'payment']);
       expect(res.body.payment).toMatchObject({
         status: 'PENDING',
-        points: 220,
-        priceCents: 2000,
+        points: 150,
+        priceCents: 1500,
         currency: 'USD',
         returnTo: '/wallet',
         package: { id: STARTER, code: 'STARTER' },
@@ -175,7 +172,7 @@ describe('Points routes: payments and packages (e2e)', () => {
         .get(`/api/v1/payments/${id}`)
         .set(memberAuth)
         .expect(200);
-      expect(one.body).toMatchObject({ id, status: 'PAID', points: 220 });
+      expect(one.body).toMatchObject({ id, status: 'PAID', points: 150 });
       expect(one.body.paidAt).not.toBeNull();
     });
 
@@ -288,7 +285,7 @@ describe('Points routes: payments and packages (e2e)', () => {
         .get(`/api/v1/payments/${paymentId}`)
         .set(memberAuth)
         .expect(200);
-      expect(payment.body).toMatchObject({ points: 220, priceCents: 2000 });
+      expect(payment.body).toMatchObject({ points: 150, priceCents: 1500 });
 
       // ADM-11: both writes are in the admin actions log.
       expect(await adminActions(dataSource)).toMatchObject([
@@ -303,8 +300,8 @@ describe('Points routes: payments and packages (e2e)', () => {
           target_id: STARTER,
           details: {
             changes: {
-              points: { before: 220, after: 250 },
-              priceCents: { before: 2000, after: 2200 },
+              points: { before: 150, after: 250 },
+              priceCents: { before: 1500, after: 2200 },
             },
           },
         },

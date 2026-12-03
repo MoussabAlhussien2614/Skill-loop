@@ -17,6 +17,7 @@ import { CategoriesFigma1796117538053 } from './1796117538053-CategoriesFigma.js
 import { AdminCatalog1796142285554 } from './1796142285554-AdminCatalog.js';
 import { ProfileTables1796149097030 } from './1796149097030-ProfileTables.js';
 import { DropSkillsPerKindSetting1796226836900 } from './1796226836900-DropSkillsPerKindSetting.js';
+import { PackageCatalogDesign1796295176670 } from './1796295176670-PackageCatalogDesign.js';
 
 /**
  * Every migration, oldest first. After `npm run migration:generate`, import
@@ -41,4 +42,5 @@ export const migrations: Array<new () => MigrationInterface> = [
   AdminCatalog1796142285554,
   ProfileTables1796149097030,
   DropSkillsPerKindSetting1796226836900,
+  PackageCatalogDesign1796295176670,
 ];

@@ -25,11 +25,17 @@ import {
   testDatabaseModule,
 } from './helpers/test-db.js';
 import { MemoryMailTransport } from './helpers/memory-mail.js';
+import {
+  SCALE_PACKAGE,
+  SEEDED_PACKAGES,
+  STARTER_PACKAGE,
+  restoreSeededPackages,
+} from './helpers/point-packages.js';
 
 const SECRET = 'test-webhook-secret-1234';
 const FRONTEND = 'https://app.example.com';
-const STARTER = '7a1e5c00-0000-4000-8000-000000000001';
-const SCALE = '7a1e5c00-0000-4000-8000-000000000003';
+const STARTER = STARTER_PACKAGE.id;
+const SCALE = SCALE_PACKAGE.id;
 const HOUR_MS = 60 * 60 * 1000;
 
 describe('Buying points (real database, HTTP)', () => {
@@ -83,18 +89,7 @@ describe('Buying points (real database, HTTP)', () => {
   beforeEach(async () => {
     await resetDatabase(dataSource);
     // The seeded packages are kept between tests: put back what a test may have changed.
-    for (const [code, points, priceCents] of [
-      ['STARTER', 220, 2000],
-      ['GROWTH', 400, 3500],
-      ['SCALE', 600, 5000],
-    ] as const) {
-      await dataSource
-        .getRepository(PointPackage)
-        .update(
-          { code },
-          { points, priceCents, currency: 'USD', isActive: true },
-        );
-    }
+    await restoreSeededPackages(dataSource);
     mail.clear();
   });
 
@@ -110,7 +105,11 @@ describe('Buying points (real database, HTTP)', () => {
       .send(raw);
   }
 
-  async function buy(user: User, packageId = STARTER, returnTo?: string) {
+  async function buy(
+    user: User,
+    packageId: string = STARTER,
+    returnTo?: string,
+  ) {
     const { payment, checkoutUrl } = await payments.create(user.id, {
       packageId,
       acceptTerms: true,
@@ -122,7 +121,7 @@ describe('Buying points (real database, HTTP)', () => {
     return { payment, checkoutUrl, reference: row.gatewayReference! };
   }
 
-  const paid = (reference: string, amountCents = 2000, currency = 'USD') =>
+  const paid = (reference: string, amountCents = 1500, currency = 'USD') =>
     webhook({ reference, status: 'paid', amountCents, currency });
 
   const purchases = (userId: string) =>
@@ -145,8 +144,8 @@ describe('Buying points (real database, HTTP)', () => {
       repo.create({
         userId: user.id,
         packageId: STARTER,
-        points: 220,
-        priceCents: 2000,
+        points: 150,
+        priceCents: 1500,
         currency: 'USD',
         status,
         gateway: 'fake',
@@ -172,27 +171,22 @@ describe('Buying points (real database, HTTP)', () => {
     it('lists the active packages in display order, without login', async () => {
       const res = await http().get('/api/v1/point-packages').expect(200);
 
-      expect(res.body.data).toEqual([
-        {
-          id: STARTER,
-          code: 'STARTER',
-          nameAr: 'باقة البداية',
-          nameEn: 'Starter',
-          points: 220,
-          priceCents: 2000,
-          currency: 'USD',
-          sortOrder: 1,
-        },
-        expect.objectContaining({
-          code: 'GROWTH',
-          points: 400,
-          priceCents: 3500,
-        }),
-        expect.objectContaining({
-          code: 'SCALE',
-          points: 600,
-          priceCents: 5000,
-        }),
+      // The final catalog: Starter 150 = $15, Growth 300 = $25, Scale 600 = $45.
+      expect(res.body.data).toEqual(
+        SEEDED_PACKAGES.map((p) => ({ ...p, currency: 'USD' })),
+      );
+      expect(
+        res.body.data.map(
+          (p: { code: string; points: number; priceCents: number }) => [
+            p.code,
+            p.points,
+            p.priceCents,
+          ],
+        ),
+      ).toEqual([
+        ['STARTER', 150, 1500],
+        ['GROWTH', 300, 2500],
+        ['SCALE', 600, 4500],
       ]);
     });
 
@@ -220,8 +214,8 @@ describe('Buying points (real database, HTTP)', () => {
 
       expect(payment).toMatchObject({
         status: 'PENDING',
-        points: 220,
-        priceCents: 2000,
+        points: 150,
+        priceCents: 1500,
         currency: 'USD',
         returnTo: '/services/abc',
         package: { code: 'STARTER' },
@@ -249,8 +243,8 @@ describe('Buying points (real database, HTTP)', () => {
         .update({ id: STARTER }, { points: 999, priceCents: 1 });
 
       expect(await payments.getMine(user.id, payment.id)).toMatchObject({
-        points: 220,
-        priceCents: 2000,
+        points: 150,
+        priceCents: 1500,
       });
     });
 
@@ -328,7 +322,7 @@ describe('Buying points (real database, HTTP)', () => {
       await paid(reference).expect(200);
 
       expect((await paymentRow(payment.id)).status).toBe('PAID');
-      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(150);
     });
   });
 
@@ -338,7 +332,7 @@ describe('Buying points (real database, HTTP)', () => {
       const { payment, reference } = await buy(user);
 
       const wrong = await webhook(
-        { reference, status: 'paid', amountCents: 2000, currency: 'USD' },
+        { reference, status: 'paid', amountCents: 1500, currency: 'USD' },
         'another-secret-12345',
       ).expect(400);
       expect(wrong.body).toEqual({
@@ -349,7 +343,7 @@ describe('Buying points (real database, HTTP)', () => {
       });
       await http()
         .post('/api/v1/payments/webhook')
-        .send({ reference, status: 'paid', amountCents: 2000, currency: 'USD' })
+        .send({ reference, status: 'paid', amountCents: 1500, currency: 'USD' })
         .expect(400);
 
       expect((await paymentRow(payment.id)).status).toBe('PENDING');
@@ -366,21 +360,21 @@ describe('Buying points (real database, HTTP)', () => {
       expect(row.status).toBe('PAID');
       expect(row.paidAt).toBeInstanceOf(Date);
       expect(row.gatewayPayload).toMatchObject({ reference, status: 'paid' });
-      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(310);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(240);
       expect(await purchases(user.id)).toMatchObject([
         {
           paymentId: payment.id,
-          availableChange: 220,
-          availableAfter: 310,
+          availableChange: 150,
+          availableAfter: 240,
           heldChange: 0,
         },
       ]);
       const [receipt] = mail.to(user.email);
-      expect(receipt.subject).toBe('Payment receipt: 220 points added');
+      expect(receipt.subject).toBe('Payment receipt: 150 points added');
       for (const line of [
         'Package: Starter',
-        'Points: 220',
-        'Amount: 20.00 USD',
+        'Points: 150',
+        'Amount: 15.00 USD',
         `Payment reference: ${reference}`,
       ]) {
         expect(receipt.text).toContain(line);
@@ -398,7 +392,7 @@ describe('Buying points (real database, HTTP)', () => {
         paid(reference).expect(200),
       ]);
 
-      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(150);
       expect(await purchases(user.id)).toHaveLength(1);
       expect(mail.to(user.email)).toHaveLength(1); // one receipt
     });
@@ -411,16 +405,38 @@ describe('Buying points (real database, HTTP)', () => {
         Array.from({ length: 4 }, () => paid(reference).expect(200)),
       );
 
-      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(150);
       expect(await purchases(user.id)).toHaveLength(1);
     });
+
+    it.each(SEEDED_PACKAGES.map((p) => [p.code, p] as const))(
+      'paid %s: adds exactly its points, with one PURCHASE entry',
+      async (_code, pkg) => {
+        const user = await insertUser(dataSource);
+        const { payment, reference } = await buy(user, pkg.id);
+        expect(payment).toMatchObject({
+          points: pkg.points,
+          priceCents: pkg.priceCents,
+        });
+
+        await paid(reference, pkg.priceCents).expect(200);
+
+        expect((await paymentRow(payment.id)).status).toBe('PAID');
+        expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(
+          pkg.points,
+        );
+        expect(await purchases(user.id)).toMatchObject([
+          { paymentId: payment.id, availableChange: pkg.points },
+        ]);
+      },
+    );
 
     it('amount or currency mismatch: not marked paid, no points, 200 (PAY-R5)', async () => {
       const user = await insertUser(dataSource);
       const { payment, reference } = await buy(user);
 
       await paid(reference, 1000).expect(200);
-      await paid(reference, 2000, 'EUR').expect(200);
+      await paid(reference, 1500, 'EUR').expect(200);
 
       const row = await paymentRow(payment.id);
       expect(row.status).toBe('PENDING');
@@ -440,7 +456,7 @@ describe('Buying points (real database, HTTP)', () => {
       await paid(reference).expect(200);
 
       expect((await paymentRow(payment.id)).status).toBe('PAID');
-      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(150);
     });
 
     it('failed: FAILED with the reason and an email; a late "paid" still wins', async () => {
@@ -450,7 +466,7 @@ describe('Buying points (real database, HTTP)', () => {
       await webhook({
         reference,
         status: 'failed',
-        amountCents: 2000,
+        amountCents: 1500,
         currency: 'USD',
         failureReason: 'Card declined',
       }).expect(200);
@@ -466,7 +482,7 @@ describe('Buying points (real database, HTTP)', () => {
       await paid(reference).expect(200);
       row = await paymentRow(payment.id);
       expect(row.status).toBe('PAID');
-      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(150);
     });
 
     it('a late "failed" never undoes PAID', async () => {
@@ -477,12 +493,12 @@ describe('Buying points (real database, HTTP)', () => {
       await webhook({
         reference,
         status: 'failed',
-        amountCents: 2000,
+        amountCents: 1500,
         currency: 'USD',
       }).expect(200);
 
       expect((await paymentRow(payment.id)).status).toBe('PAID');
-      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(150);
     });
 
     it('an unknown reference answers 200 and changes nothing', async () => {
@@ -563,8 +579,8 @@ describe('Buying points (real database, HTTP)', () => {
         ).meta.total,
       ).toBe(0);
       expect(await payments.salesTotals()).toEqual({
-        pointsSold: { thisMonth: 220, total: 220 },
-        revenueCents: { thisMonth: 2000, total: 2000 },
+        pointsSold: { thisMonth: 150, total: 150 },
+        revenueCents: { thisMonth: 1500, total: 1500 },
       });
     });
   });
@@ -583,8 +599,8 @@ describe('Buying points (real database, HTTP)', () => {
       expect(page.headers['content-type']).toMatch(/^text\/html/);
       expect(page.text).toContain(WARNING_AR);
       expect(page.text).toContain(WARNING_EN);
-      expect(page.text).toContain('220 points');
-      expect(page.text).toContain('20.00 USD');
+      expect(page.text).toContain('150 points');
+      expect(page.text).toContain('15.00 USD');
       expect(page.text).toContain(`action="${reference}/pay"`);
       expect(page.text).toContain(`action="${reference}/fail"`);
     });
@@ -598,7 +614,7 @@ describe('Buying points (real database, HTTP)', () => {
         `${FRONTEND}/services/abc?paymentId=${payment.id}`,
       );
       expect((await paymentRow(payment.id)).status).toBe('PAID');
-      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(150);
       const [receipt] = mail.to(user.email);
       expect(receipt.text).toContain(
         'This was a simulated payment: no real money was charged.',
@@ -607,7 +623,7 @@ describe('Buying points (real database, HTTP)', () => {
       const again = await http().post(checkout(reference, '/pay')).expect(409);
       expect(again.body.error.code).toBe('INVALID_STATE_TRANSITION');
       expect(await purchases(user.id)).toHaveLength(1);
-      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(150);
       // The page no longer offers the buttons.
       const page = await http().get(checkout(reference)).expect(200);
       expect(page.text).not.toContain('/pay"');
@@ -627,7 +643,7 @@ describe('Buying points (real database, HTTP)', () => {
         .sort((a, b) => a - b);
       expect(statuses).toEqual([303, 409]);
       expect(await purchases(user.id)).toHaveLength(1);
-      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(220);
+      expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(150);
     });
 
     it('Fail: 303 to the wallet, FAILED, an email that says simulated; 409 the second time', async () => {

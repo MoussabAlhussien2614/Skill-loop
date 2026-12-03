@@ -109,6 +109,7 @@ describe('AUTO_VERIFY_EMAIL (e2e, temporary demo setting)', () => {
     await start({
       NODE_ENV: 'production',
       AUTO_VERIFY_EMAIL: 'true',
+      ALLOW_AUTO_VERIFY_IN_PRODUCTION: 'true',
       STORAGE_SIGNING_KEY: 'k'.repeat(32),
       PAYMENT_MODE: 'disabled',
       MAIL_HOST: undefined,
@@ -143,6 +144,7 @@ describe('AUTO_VERIFY_EMAIL (e2e, temporary demo setting)', () => {
     await start({
       NODE_ENV: 'production',
       AUTO_VERIFY_EMAIL: 'true',
+      ALLOW_AUTO_VERIFY_IN_PRODUCTION: 'true',
       STORAGE_SIGNING_KEY: 'k'.repeat(32),
       PAYMENT_MODE: 'disabled',
     });
@@ -154,6 +156,26 @@ describe('AUTO_VERIFY_EMAIL (e2e, temporary demo setting)', () => {
     ]);
     expect(await userRow(withoutPhone.email)).toBeUndefined();
   });
+
+  it.each([
+    ['missing', undefined],
+    ['false', 'false'],
+  ])(
+    'on, with NODE_ENV=production and the demo opt-in %s: the app refuses to start',
+    async (_label, optIn) => {
+      await expect(
+        start({
+          NODE_ENV: 'production',
+          AUTO_VERIFY_EMAIL: 'true',
+          ALLOW_AUTO_VERIFY_IN_PRODUCTION: optIn,
+          STORAGE_SIGNING_KEY: 'k'.repeat(32),
+          PAYMENT_MODE: 'disabled',
+          MAIL_HOST: undefined,
+        }),
+      ).rejects.toThrow(/AUTO_VERIFY_EMAIL must not be enabled in production/);
+      expect(app).toBeUndefined(); // nothing was served
+    },
+  );
 
   it.each([
     ['false', 'false'],

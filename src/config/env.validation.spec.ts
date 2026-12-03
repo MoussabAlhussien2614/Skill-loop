@@ -97,28 +97,49 @@ describe('envSchema: PAYMENT_MODE', () => {
     expect(envSchema.parse({ ...valid, AUTO_VERIFY_EMAIL: 'false' }).AUTO_VERIFY_EMAIL).toBe(false);
   });
 
-  it('accepts AUTO_VERIFY_EMAIL=true in production (temporary demo setting, no SMTP yet)', () => {
+  const productionBase = {
+    ...valid,
+    NODE_ENV: 'production',
+    STORAGE_SIGNING_KEY: 'k'.repeat(32),
+    AUTO_VERIFY_EMAIL: 'true',
+  };
+
+  it('rejects AUTO_VERIFY_EMAIL=true in production by default', () => {
+    const res = envSchema.safeParse(productionBase);
+    expect(res.success).toBe(false);
+    expect(res.error?.issues[0].path).toEqual(['AUTO_VERIFY_EMAIL']);
+  });
+
+  it('accepts AUTO_VERIFY_EMAIL=true in production only with the explicit demo opt-in', () => {
     const res = envSchema.safeParse({
-      ...valid,
-      NODE_ENV: 'production',
-      STORAGE_SIGNING_KEY: 'k'.repeat(32),
-      AUTO_VERIFY_EMAIL: 'true',
+      ...productionBase,
+      ALLOW_AUTO_VERIFY_IN_PRODUCTION: 'true',
     });
     expect(res.success).toBe(true);
     expect(res.data?.AUTO_VERIFY_EMAIL).toBe(true);
   });
 
-  //when we have a real mail service we should uncomment this code:
-  /*
-  it('rejects AUTO_VERIFY_EMAIL=true in production', () => {
-    const res = envSchema.safeParse({
-      ...valid,
-      NODE_ENV: 'production',
-      STORAGE_SIGNING_KEY: 'k'.repeat(32),
-      AUTO_VERIFY_EMAIL: 'true',
-    });
-    expect(res.success).toBe(false);
-    expect(res.error?.issues[0].path).toEqual(['AUTO_VERIFY_EMAIL']);
+  it('accepts AUTO_VERIFY_EMAIL=true outside production', () => {
+    expect(
+      envSchema.safeParse({ ...valid, AUTO_VERIFY_EMAIL: 'true' }).success,
+    ).toBe(true);
   });
-  */
+
+  it('rejects a REGISTER_LIMIT_PER_HOUR that is zero, negative or not a whole number', () => {
+    for (const value of ['0', '-5', '1.5', 'abc']) {
+      expect(
+        envSchema.safeParse({ ...valid, REGISTER_LIMIT_PER_HOUR: value }).success,
+      ).toBe(false);
+    }
+    expect(
+      envSchema.parse({ ...valid, REGISTER_LIMIT_PER_HOUR: '25' })
+        .REGISTER_LIMIT_PER_HOUR,
+    ).toBe(25);
+  });
+
+  it('rejects a MAIL_PORT outside 1-65535', () => {
+    for (const value of ['0', '70000', '-1', '25.5']) {
+      expect(envSchema.safeParse({ ...valid, MAIL_PORT: value }).success).toBe(false);
+    }
+  });
 });

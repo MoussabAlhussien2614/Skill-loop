@@ -4,6 +4,17 @@ import { isValidTimeZone } from '../mail/mail-dates.js';
 export const PAYMENT_MODES = ['disabled', 'simulated'] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
 
+/** "true"/"1" and "false"/"0"/"" (any case) become booleans; anything else is left for z.boolean() to reject. */
+const booleanFlag = z.preprocess((val) => {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'string') {
+    const normalized = val.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') return true;
+    if (normalized === 'false' || normalized === '0' || normalized === '') return false;
+  }
+  return val;
+}, z.boolean());
+
 /**
  * Environment variables the app needs. ConfigModule validates them at startup,
  * so a missing or malformed value stops the app before it serves anything.
@@ -25,25 +36,22 @@ export const envSchema = z
     APP_URL: z.url().default('http://localhost:5173'), // frontend base URL, used in email links and payment returns
     MAIL_FROM: z.string().default('Mahara bi Mahara <no-reply@localhost>'),
     MAIL_HOST: z.string().optional(), // empty = log emails to the console
-    MAIL_PORT: z.coerce.number().default(1025),
+    MAIL_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
     MAIL_USER: z.string().optional(),
     MAIL_PASSWORD: z.string().optional(),
     /** IANA zone for dates written in emails, e.g. Asia/Amman. The API stays in UTC. */
     MAIL_TIME_ZONE: z.string().default('UTC').refine(isValidTimeZone, {
       error: 'MAIL_TIME_ZONE must be an IANA time zone, e.g. UTC or Asia/Amman',
     }),
-    REGISTER_LIMIT_PER_HOUR: z.coerce.number().default(10),
-    AUTO_VERIFY_EMAIL: z
-      .preprocess((val) => {
-        if (typeof val === 'boolean') return val;
-        if (typeof val === 'string') {
-          const normalized = val.trim().toLowerCase();
-          if (normalized === 'true' || normalized === '1') return true;
-          if (normalized === 'false' || normalized === '0' || normalized === '') return false;
-        }
-        return val;
-      }, z.boolean())
-      .default(false),
+    REGISTER_LIMIT_PER_HOUR: z.coerce.number().int().min(1).default(10),
+    /** TEMPORARY demo setting: new members start with a verified email (no SMTP yet). */
+    AUTO_VERIFY_EMAIL: booleanFlag.default(false),
+    /**
+     * Production refuses AUTO_VERIFY_EMAIL=true unless this is also true, so it is
+     * a deliberate choice for the demo server and never an accident. Remove it
+     * (and the check below) once real SMTP works.
+     */
+    ALLOW_AUTO_VERIFY_IN_PRODUCTION: booleanFlag.default(false),
     /** This API's public URL (the simulated checkout page lives here). */
     API_URL: z.url().default('http://localhost:3000'),
     /**
@@ -97,16 +105,19 @@ export const envSchema = z
           'PAYMENT_WEBHOOK_SECRET must be at least 32 characters in production (openssl rand -base64 32)',
       });
     }
-    //when we have a real mail service we should uncomment this code:
-    /*
-    if (env.NODE_ENV === 'production' && env.AUTO_VERIFY_EMAIL) {
+    // With no email check, anyone can farm welcome points with fake emails.
+    if (
+      env.NODE_ENV === 'production' &&
+      env.AUTO_VERIFY_EMAIL &&
+      !env.ALLOW_AUTO_VERIFY_IN_PRODUCTION
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['AUTO_VERIFY_EMAIL'],
-        message: 'AUTO_VERIFY_EMAIL must not be enabled in production',
+        message:
+          'AUTO_VERIFY_EMAIL must not be enabled in production (demo servers: also set ALLOW_AUTO_VERIFY_IN_PRODUCTION=true)',
       });
     }
-    */
   });
 
 export type Env = z.infer<typeof envSchema>;

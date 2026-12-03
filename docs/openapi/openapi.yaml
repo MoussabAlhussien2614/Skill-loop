@@ -2,7 +2,7 @@
 openapi: "3.0.3"
 info:
   title: "Mahara bi Mahara API"
-  version: "1.4.4"
+  version: "1.4.5"
   description: |-
     The v1 REST API of **Mahara bi Mahara**: a platform where people exchange skills using **points** instead of paying each other. Members can also buy points packages; points never turn back into money.
 
@@ -21,6 +21,8 @@ info:
     | Lists | `?page=1&pageSize=20` (max 50) and `{ "data": [...], "meta": {...} }` |
     | Points | Always integers |
     | Payments | **Simulated in this version**: `checkoutUrl` opens our own checkout page, **no real money is charged** (SRS 12.7) |
+    | Email verification | Normally required: the member opens the link sent by email. **Temporary demo setting:** while the server runs with `AUTO_VERIFY_EMAIL=true` (no SMTP yet), new accounts are verified at registration. See `POST /auth/register` |
+    | Not implemented yet | `POST /auth/google` (Google login, SRS AUTH-06, AUTH-07) is part of the contract, but the backend has no route for it yet: calling it returns 404 |
 
     ## Who can call what
 
@@ -131,6 +133,8 @@ paths:
       summary: "Register with email"
       description: |-
         Creates the account (email not verified, 0 points) and sends the verification email (link valid 24h). The interface language is taken from the `Accept-Language` header. The member is logged in right away.
+
+        **Temporary demo setting (`AUTO_VERIFY_EMAIL=true`):** used only on a server without SMTP, and switched off once real email works. While it is on, the account is created with the email **already verified** (`user.emailVerified` is true), **no verification email is sent**, and the welcome points (setting `welcome_points`, 150) are given at once if this phone never got them. The phone is still required, as always. Accounts created while the setting was on stay verified.
 
         **Who:** Anyone (no login).
 
@@ -281,8 +285,10 @@ paths:
     post:
       tags: ["Auth"]
       operationId: "loginWithGoogle"
-      summary: "Log in or register with Google"
+      summary: "Log in or register with Google (not implemented yet)"
       description: |-
+        **Not implemented in this version.** This operation is part of the contract (SRS AUTH-06, AUTH-07), but the backend has no route for it yet: calling it returns 404. The description below is the planned behaviour.
+
         Verifies the Google ID token. Finds the account by Google id, then by email (and links Google to it), or creates a new account with the email already verified. When `needsPhone` is true, show the 'Add your phone' page.
 
         **Who:** Anyone (no login).
@@ -344,6 +350,7 @@ paths:
                     error:
                       code: "ACCOUNT_SUSPENDED"
                       message: "Your account is suspended"
+      x-implemented: false
   "/auth/refresh":
     post:
       tags: ["Auth"]
@@ -466,7 +473,7 @@ paths:
       operationId: "verifyEmail"
       summary: "Verify email from the link"
       description: |-
-        Marks the email as verified and runs the welcome points check (150 points if the account has a phone and the phone never got them before). Points are never given at registration.
+        Marks the email as verified and runs the welcome points check (150 points if the account has a phone and the phone never got them before). Points are not given at registration, except while the temporary `AUTO_VERIFY_EMAIL=true` setting is on (see `POST /auth/register`).
 
         **Who:** Anyone (no login).
 
@@ -520,7 +527,7 @@ paths:
       operationId: "resendVerification"
       summary: "Resend the verification email"
       description: |-
-        Max once per minute and 5 times per day. The new link cancels the old one. Returns 409 `ALREADY_EXISTS` when the email is already verified.
+        Max once per minute and 5 times per day. The new link cancels the old one. Returns 409 `ALREADY_EXISTS` when the email is already verified, which is always the case for accounts created while `AUTO_VERIFY_EMAIL=true`.
 
         **Who:** Logged-in member.
 

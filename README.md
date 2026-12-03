@@ -9,7 +9,6 @@ Backend of a skill-exchange platform. Members offer skills as services (a live s
 | API base URL | `http://localhost:3000/api/v1` |
 | API contract | `openapi.yaml` (shared with the frontend) |
 | Business rules | the SRS (rule ids like `AUTH-04`, `WAL-R4` appear in code comments) |
-| Auth details | [`docs/auth.md`](docs/auth.md) |
 
 ## Project documents
 
@@ -422,5 +421,5 @@ Then start a purchase: `checkoutUrl` opens `API_URL/api/v1/payments/simulated-ch
 - Branches: `type/short-description` (`feat/`, `fix/`, `chore/`, `docs/`, `test/`), merged by pull request with a review from your partner.
 - Commits: [Conventional Commits](https://www.conventionalcommits.org/), for example `feat(auth): add logout endpoint`.
 - Before a pull request: build, lint, unit tests and e2e tests all green.
-- When behavior changes, update the doc next to it (`docs/auth.md` for auth, `openapi.yaml` for the API) in the same pull request.
+- When behavior changes, update the doc next to it (`docs/roles-permissions.md` for auth and permissions, `docs/openapi/openapi.yaml` and `docs/swagger.json` for the API) in the same pull request.
 - The official NestJS documentation index for this version is https://docs.nestjs.com/llms.txt. Check the first-party packages (`@nestjs/authentication`, `@nestjs/schedule`, and others) before adding another library.

@@ -1185,7 +1185,7 @@
         ],
         "operationId": "changePassword",
         "summary": "Change my password",
-        "description": "Other devices stay logged in.\n\n**Who:** Logged-in member.\n\n**SRS:** `AUTH-13`",
+        "description": "Signs out every other device: their refresh tokens stop working.\n\nSend this device's own refresh token as `currentRefreshToken` to keep it signed in.\nWithout it, every device, this one included, must sign in again. Other devices' access\ntokens still work until they expire (15 minutes).\n\n**Who:** Logged-in member.\n\n**SRS:** `AUTH-13`",
         "requestBody": {
           "required": true,
           "content": {
@@ -11053,6 +11053,13 @@
           "newPasswordConfirmation": {
             "type": "string",
             "example": "NewSecret456"
+          },
+          "currentRefreshToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "This device's refresh token. It stays signed in; every other device is signed out. Leave it out to sign out every device, this one too.",
+            "example": "rt_5c1e9a7b2d4f4e0a9b8c7d6e5f4a3b2c"
           }
         }
       },

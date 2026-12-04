@@ -43,4 +43,10 @@ describe('changePasswordSchema', () => {
   it('rejects a mismatch', () => {
     expect(changePasswordSchema.safeParse({ ...valid, newPasswordConfirmation: 'x' }).success).toBe(false);
   });
+  it('accepts the optional currentRefreshToken', () => {
+    expect(changePasswordSchema.safeParse({ ...valid, currentRefreshToken: 'rt_abc' }).success).toBe(true);
+  });
+  it.each([[''], ['x'.repeat(201)], [123]])('rejects a currentRefreshToken of %j', (value) => {
+    expect(changePasswordSchema.safeParse({ ...valid, currentRefreshToken: value }).success).toBe(false);
+  });
 });

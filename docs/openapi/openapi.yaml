@@ -851,7 +851,11 @@ paths:
       operationId: "changePassword"
       summary: "Change my password"
       description: |-
-        Other devices stay logged in.
+        Signs out every other device: their refresh tokens stop working.
+
+        Send this device's own refresh token as `currentRefreshToken` to keep it signed in.
+        Without it, every device, this one included, must sign in again. Other devices' access
+        tokens still work until they expire (15 minutes).
 
         **Who:** Logged-in member.
 
@@ -7258,6 +7262,12 @@ components:
         newPasswordConfirmation:
           type: "string"
           example: "NewSecret456"
+        currentRefreshToken:
+          type: "string"
+          minLength: 1
+          maxLength: 200
+          description: "This device's refresh token. It stays signed in; every other device is signed out. Leave it out to sign out every device, this one too."
+          example: "rt_5c1e9a7b2d4f4e0a9b8c7d6e5f4a3b2c"
     AuthTokens:
       type: "object"
       required: ["accessToken", "refreshToken", "accessTokenExpiresIn"]

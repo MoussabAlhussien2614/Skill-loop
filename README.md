@@ -50,7 +50,11 @@ npm run migration:run
 #    bash:        ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='a-long-password' npm run seed:admin
 #    PowerShell:  $env:ADMIN_EMAIL="you@example.com"; $env:ADMIN_PASSWORD="a-long-password"; npm run seed:admin
 
-# 6. run with auto-reload
+# 6. (optional) Arabic demo data to click through: members, services, bookings (section 5.2)
+#    bash:        SEED_DEMO_CONFIRM=yes npm run seed:demo
+#    PowerShell:  $env:SEED_DEMO_CONFIRM="yes"; npm run seed:demo
+
+# 7. run with auto-reload
 npm run start:dev
 ```
 
@@ -104,7 +108,8 @@ Variables are validated at startup (`src/config/env.validation.ts`). A missing o
 | `npm run migration:run` | Build, then apply pending migrations |
 | `npm run migration:generate -- src/database/migrations/Name` | Build, then write a migration from entity changes |
 | `npm run migration:revert` / `migration:show` | Undo the last migration / list them |
-| `npm run seed:admin` | Create or promote the first admin (section 5) |
+| `npm run seed:admin` | Create or promote the first admin (section 5.1) |
+| `npm run seed:demo` | Add Arabic demo data: members, services, bookings (section 5.2, development only) |
 | `npm run typeorm -- <command>` | The raw TypeORM CLI on the compiled build (used in production) |
 
 Before opening a pull request: `npm run build && npm run lint && npm test && npm run test:e2e`.
@@ -135,7 +140,11 @@ Reference data is created by migrations, so `migration:run` is also the seed for
 
 ---
 
-## 5. Seeding the first admin
+## 5. Seeding
+
+Reference data (categories, settings, point packages) comes from migrations (section 4). Two scripts add the rest: the first admin, and, for development only, demo data.
+
+### 5.1 The first admin
 
 There is no admin sign-up in the API. The first admin is created with a script that reads two variables.
 
@@ -160,6 +169,41 @@ Notes:
 - **Pass the credentials on the command line; do not keep them in `.env` or `.env.example`.** If you do put them in `.env`, delete them after seeding.
 - In production run it from the built image (section 9.2). It does not need the source code, only the compiled `dist/`.
 - Promoting by SQL also works (`UPDATE users SET role = 'ADMIN' WHERE email = '...'`), and the new role applies on the very next request because the member is read from the database each time.
+
+### 5.2 Demo data (development only)
+
+Fills a development database with Arabic demo data, so you can click through the app without creating everything by hand. Run `npm run migration:run` first: the script needs the categories and settings the migrations create.
+
+```bash
+# bash
+SEED_DEMO_CONFIRM=yes npm run seed:demo
+
+# PowerShell
+$env:SEED_DEMO_CONFIRM="yes"; npm run seed:demo
+```
+
+What it creates (all names, bios, cities, titles and descriptions are in Arabic):
+
+| What | Details |
+|---|---|
+| Admin | `demo.admin@example.com` |
+| 8 verified members | each has a phone, the welcome gift and 500 test points |
+| 1 member with an unverified email | `demo.unverified@example.com` (has a phone; no gift, no points, no services) |
+| 11 services | across the categories, mixed sessions and deliverables, one paused; every price comes from the app's own price quote |
+| 9 bookings | pending, accepted and scheduled, declined, cancelled, delivered, 3 completed with a review, and 1 disputed |
+
+Every demo account uses the password `Demo12345`. The script prints all the logins when it finishes.
+
+How it works and what protects you:
+
+- It calls the app's own services (wallet, pricing, bookings, reviews, disputes), so balances, the wallet ledger and all rules are the real ones.
+- It refuses to run with `NODE_ENV=production`, and it refuses a database whose name ends in `_test` (the e2e tests empty that one).
+- It will not run without `SEED_DEMO_CONFIRM=yes`, and it prints the name of the database it writes to.
+- It sends no email while it runs, so Mailpit is not needed.
+- It is safe to run twice: when the demo members already exist it stops without changing anything. To start from scratch, recreate the database and run the migrations again.
+- Each booking scenario runs on its own. If one fails you see a `FAIL` line with the reason, the others still run, and the exit code is 1.
+
+To change the data, edit `src/database/seed-demo.data.ts`. Add `verified: false` to a member to make one with an unverified email. `npm test` checks that data against the real validation rules, so a typo fails the tests instead of the seed. To test the verify-by-email flow itself, register through the API with Mailpit running.
 
 ---
 
@@ -198,7 +242,7 @@ src/
   config/            environment validation
   core/              global modules (config, database, scheduler)
   common/            error filter, AppException, rate limiter, language, pagination
-  database/          data source, entities list, migrations, seed-admin script
+  database/          data source, entities list, migrations, seed-admin and seed-demo scripts
   auth/              register, login, tokens, password recovery, guards
   users/ admin-users/  member accounts and admin member management
   categories/ pricing/ matching/   skill categories, price quotes, matches between members
@@ -410,6 +454,8 @@ Then start a purchase: `checkoutUrl` opens `API_URL/api/v1/payments/simulated-ch
 | Registry test fails after adding a migration | The class is not in `migrations/index.ts`, or its name ends in a digit (section 4). |
 | Tests time out (5 or 10 s) on a slow machine | The suite is starved while many files load at once. Run `npx vitest run --maxWorkers=2`, or raise `testTimeout` and `hookTimeout` in `vitest.config.ts`. On Windows, exclude the project folder from antivirus scanning. |
 | Emails do not arrive | Is Mailpit up (`docker compose ps`)? Is `MAIL_HOST=localhost`? Look at http://localhost:8025. |
+| `seed:demo`: "Run again with SEED_DEMO_CONFIRM=yes" | It is a safety check. Set the variable (section 5.2). |
+| `seed:demo` prints `FAIL` lines | One scenario failed, the rest were seeded. Read the reason after `FAIL`; usually the migrations have not run (a category is missing). |
 | Uploaded files return an invalid link after a restart | `STORAGE_SIGNING_KEY` is not set, so a random key is used per start. Set a fixed key. |
 | In production everyone gets `429` on login or register | `TRUST_PROXY_HOPS` is 0 behind a proxy. Section 9.4. |
 | In production the container exits with a permission error | The storage folder is not writable by the `node` user. Section 9.3. |

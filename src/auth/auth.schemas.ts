@@ -57,6 +57,8 @@ export const changePasswordSchema = z
     currentPassword: z.string().min(1).max(200),
     newPassword: passwordRules,
     newPasswordConfirmation: z.string(),
+    /** This device's refresh token: it stays signed in, every other device is signed out. */
+    currentRefreshToken: z.string().min(1).max(200).optional(),
   })
   .refine((body) => body.newPassword === body.newPasswordConfirmation, {
     path: ['newPasswordConfirmation'],

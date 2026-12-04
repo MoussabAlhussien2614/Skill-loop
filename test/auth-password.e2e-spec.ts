@@ -114,23 +114,62 @@ describe('Password recovery and change (e2e)', () => {
     const change = (accessToken: string, body: object) =>
       http().post('/api/v1/me/change-password').set('Authorization', `Bearer ${accessToken}`).send(body);
 
-    it('changes it, keeps other devices logged in, and checks the current password', async () => {
+    const refresh = (refreshToken: string) =>
+      http().post('/api/v1/auth/refresh').send({ refreshToken });
+    const newPassword = {
+      currentPassword: 'Secret123', newPassword: 'NewSecret456', newPasswordConfirmation: 'NewSecret456',
+    };
+
+    it('changes it, checks the current password, and signs out the other devices but not this one (AUTH-13)', async () => {
       const { email, tokens } = await registerMember(app);
       const otherDevice = (await login(email, 'Secret123').expect(200)).body.tokens.refreshToken as string;
 
       const wrong = await change(tokens.accessToken, {
-        currentPassword: 'Wrong1234', newPassword: 'NewSecret456', newPasswordConfirmation: 'NewSecret456',
+        ...newPassword, currentPassword: 'Wrong1234', currentRefreshToken: tokens.refreshToken,
       }).expect(401);
       expect(wrong.body.error.code).toBe('INVALID_CREDENTIALS');
 
-      await change(tokens.accessToken, {
-        currentPassword: 'Secret123', newPassword: 'NewSecret456', newPasswordConfirmation: 'NewSecret456',
-      }).expect(204);
+      await change(tokens.accessToken, { ...newPassword, currentRefreshToken: tokens.refreshToken }).expect(204);
 
       await login(email, 'Secret123').expect(401);
       await login(email, 'NewSecret456').expect(200);
-      await request(app.getHttpServer())
-        .post('/api/v1/auth/refresh').send({ refreshToken: otherDevice }).expect(200);
+      const gone = await refresh(otherDevice).expect(401);
+      expect(gone.body.error.code).toBe('INVALID_TOKEN');
+      await refresh(tokens.refreshToken).expect(200);
+    });
+
+    it('a wrong current password signs nobody out', async () => {
+      const { email, tokens } = await registerMember(app);
+      const otherDevice = (await login(email, 'Secret123').expect(200)).body.tokens.refreshToken as string;
+
+      await change(tokens.accessToken, {
+        ...newPassword, currentPassword: 'Wrong1234', currentRefreshToken: tokens.refreshToken,
+      }).expect(401);
+
+      await refresh(otherDevice).expect(200);
+      await refresh(tokens.refreshToken).expect(200);
+    });
+
+    it('without currentRefreshToken every device, this one included, must sign in again', async () => {
+      const { email, tokens } = await registerMember(app);
+      const otherDevice = (await login(email, 'Secret123').expect(200)).body.tokens.refreshToken as string;
+
+      await change(tokens.accessToken, newPassword).expect(204);
+
+      await refresh(otherDevice).expect(401);
+      await refresh(tokens.refreshToken).expect(401);
+      await login(email, 'NewSecret456').expect(200);
+    });
+
+    it("another member's refresh token spares nothing and is itself left alone", async () => {
+      const mine = await registerMember(app);
+      const theirs = await registerMember(app);
+
+      await change(mine.tokens.accessToken, { ...newPassword, currentRefreshToken: theirs.tokens.refreshToken })
+        .expect(204);
+
+      await refresh(mine.tokens.refreshToken).expect(401);
+      await refresh(theirs.tokens.refreshToken).expect(200);
     });
 
     it('rejects a mismatching confirmation', async () => {

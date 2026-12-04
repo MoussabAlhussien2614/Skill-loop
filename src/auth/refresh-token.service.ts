@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, Not, Repository } from 'typeorm';
 import { AppException } from '../common/app.exception.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { generateToken, hashToken } from './token.util.js';
@@ -80,10 +80,26 @@ export class RefreshTokenService {
     );
   }
 
-  /** Password reset (AUTH-12): every device must sign in again. */
-  async revokeAllForUser(userId: string, manager?: EntityManager): Promise<void> {
+  /**
+   * Password reset (AUTH-12) and suspension: every device must sign in again.
+   * `keepRaw` spares one of the user's own refresh tokens (the device that just
+   * changed the password, AUTH-13). A token that is not this user's matches no
+   * row, so it spares nothing.
+   */
+  async revokeAllForUser(
+    userId: string,
+    manager?: EntityManager,
+    keepRaw?: string,
+  ): Promise<void> {
     const repo = manager ? manager.getRepository(RefreshToken) : this.tokens;
-    await repo.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+    await repo.update(
+      {
+        userId,
+        revokedAt: IsNull(),
+        ...(keepRaw ? { tokenHash: Not(hashToken(keepRaw)) } : {}),
+      },
+      { revokedAt: new Date() },
+    );
   }
 
   /** Follows replaced_by_id forward and revokes every token still alive in the chain. */

@@ -213,7 +213,12 @@ export class AuthService implements OnModuleInit {
     });
   }
 
-  /** AUTH-13: other devices stay logged in. */
+  /**
+   * AUTH-13: signs out every other device. Send the caller's own refresh token as
+   * `currentRefreshToken` to keep this device signed in; without it every device,
+   * this one included, must sign in again.
+   * Other devices' access tokens still work until they expire (15 minutes).
+   */
   async changePassword(user: User, input: ChangePasswordInput, ip: string): Promise<void> {
     this.attempts.assertAllowed(user.email, ip);
 
@@ -225,6 +230,10 @@ export class AuthService implements OnModuleInit {
     }
     this.attempts.reset(user.email, ip);
 
-    await this.users.update({ id: user.id }, { passwordHash: await this.passwords.hash(input.newPassword) });
+    const passwordHash = await this.passwords.hash(input.newPassword); // slow: outside the transaction
+    await this.dataSource.transaction(async (manager) => {
+      await manager.update(User, { id: user.id }, { passwordHash });
+      await this.refreshTokens.revokeAllForUser(user.id, manager, input.currentRefreshToken);
+    });
   }
 }

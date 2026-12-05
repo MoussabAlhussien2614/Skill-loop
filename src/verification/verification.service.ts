@@ -7,6 +7,7 @@ import { AppException } from '../common/app.exception.js';
 import { pageOf, skipTake, type Page } from '../common/pagination.js';
 import { RateLimiter } from '../common/rate-limiter.js';
 import { MailService } from '../mail/mail.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { hasVerifiedBadge } from '../users/user-summary.js';
 import { User } from '../users/user.entity.js';
@@ -45,6 +46,7 @@ export class VerificationService {
     private readonly gifts: GiftsService,
     private readonly settings: SettingsService,
     private readonly mail: MailService,
+    private readonly notifications: NotificationsService,
     private readonly limiter: RateLimiter,
     private readonly adminActions: AdminActionsService,
   ) {}
@@ -194,6 +196,10 @@ export class VerificationService {
           targetId: id,
           details: { userId, bonusPoints: bonus.granted ? bonus.points : 0 },
         });
+        await this.notifications.notify(manager, {
+          userId, type: 'BADGE_APPROVED',
+          data: { requestId: id, bonusPoints: bonus.granted ? bonus.points : 0 },
+        });
         return {
           user: await manager
             .getRepository(User)
@@ -229,6 +235,12 @@ export class VerificationService {
         targetType: 'verification_request',
         targetId: id,
         details: { userId: memberId, reason },
+      });
+      const days = await this.settings.getNumber('badge.reapply_days', manager);
+      const canRequestAt = new Date(reviewedAt.getTime() + days * DAY_MS).toISOString();
+      await this.notifications.notify(manager, {
+        userId: memberId, type: 'BADGE_REJECTED',
+        data: { requestId: id, canRequestAt },
       });
       return memberId;
     });
@@ -295,6 +307,9 @@ export class VerificationService {
           targetType: 'user',
           targetId: userId,
           details: { requestId: approved.id, reason },
+        });
+        await this.notifications.notify(manager, {
+          userId, type: 'BADGE_REMOVED', data: { requestId: approved.id },
         });
         return { user: locked, requestId: approved.id };
       },

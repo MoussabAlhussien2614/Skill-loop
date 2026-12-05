@@ -17,6 +17,7 @@ import { GiftGrant } from '../wallet/gift-grant.entity.js';
 import { WalletTransaction } from '../wallet/wallet-transaction.entity.js';
 import { UserCategory } from '../profile/user-category.entity.js';
 import { UserLink } from '../profile/user-link.entity.js';
+import { Notification } from '../notifications/notification.entity.js';
 
 export const entities: Array<new () => object> = [
   User,
@@ -38,4 +39,5 @@ export const entities: Array<new () => object> = [
   AdminAction,
   UserCategory,
   UserLink,
+  Notification,
 ];

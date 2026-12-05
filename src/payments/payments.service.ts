@@ -18,6 +18,7 @@ import { pageOf, skipTake, type Page } from '../common/pagination.js';
 import { RateLimiter } from '../common/rate-limiter.js';
 import type { Env } from '../config/env.validation.js';
 import { MailService } from '../mail/mail.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { User } from '../users/user.entity.js';
 import { assertVerifiedMember } from '../users/verified-member.js';
@@ -87,6 +88,7 @@ export class PaymentsService {
     private readonly wallet: WalletService,
     private readonly settings: SettingsService,
     private readonly mail: MailService,
+    private readonly notifications: NotificationsService,
     private readonly config: ConfigService<Env, true>,
     private readonly limiter: RateLimiter,
   ) {}
@@ -440,6 +442,9 @@ export class PaymentsService {
       if (onlyPayable) throw notPayable();
       return;
     }
+    void this.notifications.notify(null, {
+      userId: payment.userId, type: 'PAYMENT_FAILED', data: { paymentId: payment.id },
+    });
     const user = await this.dataSource
       .getRepository(User)
       .findOneBy({ id: payment.userId });
@@ -504,6 +509,10 @@ export class PaymentsService {
         type: 'PURCHASE',
         availableChange: locked.points,
         paymentId: locked.id,
+      });
+      await this.notifications.notify(manager, {
+        userId: locked.userId, type: 'POINTS_PURCHASED',
+        data: { paymentId: locked.id, points: locked.points },
       });
       return {
         id: locked.id,

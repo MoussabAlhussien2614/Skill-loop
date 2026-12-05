@@ -6,6 +6,7 @@ import { User } from '../src/users/user.entity.js';
 import { adminActions, signIn, type Auth } from './helpers/admin.js';
 import { createAuthTestApp, registerMember } from './helpers/auth.js';
 import { MemoryMailTransport } from './helpers/memory-mail.js';
+import { notificationRecipients } from './helpers/notifications.js';
 import { insertUser, reloadUser, resetDatabase } from './helpers/test-db.js';
 
 const LANGUAGES = '5e0c7a10-0000-4000-8000-000000000001';
@@ -263,6 +264,8 @@ describe('Admin members (e2e, ADM-05, ADM-06)', () => {
       expect(mail.to(samer.email)[0].text).toContain('100 points are back');
       expect(mail.to(ziad.email)[0].text).not.toContain('points are back');
       expect(mail.to(reem.email)).toEqual([]);
+      expect(await notificationRecipients(dataSource, 'BOOKING_CANCELLED', { reason: 'SUSPENSION' }))
+        .toEqual([samer.email, ziad.email].sort((a, b) => a.localeCompare(b)));
 
       const again = await suspend(reem.id).expect(409);
       expect(again.body.error.code).toBe('INVALID_STATE_TRANSITION');

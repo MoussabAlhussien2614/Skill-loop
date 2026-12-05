@@ -2,7 +2,7 @@
 openapi: "3.0.3"
 info:
   title: "Mahara bi Mahara API"
-  version: "1.4.5"
+  version: "1.4.6"
   description: |-
     The v1 REST API of **Mahara bi Mahara**: a platform where people exchange skills using **points** instead of paying each other. Members can also buy points packages; points never turn back into money.
 
@@ -123,6 +123,8 @@ tags:
     description: "Services, reviews and bookings moderation. SRS 14."
   - name: "System"
     description: "Health check. SRS section 16."
+  - name: Notifications
+    description: In-app notifications and unread state (NOTIF-04..09).
 security:
   - bearerAuth: []
 paths:
@@ -6971,6 +6973,202 @@ paths:
                     type: "string"
                     enum: ["ok"]
                     example: "ok"
+  /notifications:
+    get:
+      tags:
+      - Notifications
+      operationId: listNotifications
+      summary: List my notifications
+      description: Logged-in member. Latest first with stable paging. unreadCount counts all unread notifications
+        independently of the page and filter. Titles and bodies follow Accept-Language. NOTIF-05, NOTIF-06, NOTIF-08.
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - all
+          - unread
+          default: all
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/pageSize'
+      - name: Accept-Language
+        in: header
+        description: Arabic by default. English when the first language is English.
+        schema:
+          type: string
+          example: en
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationList'
+        '400':
+          description: 'Invalid input: `VALIDATION_ERROR`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Some fields are invalid
+                      details:
+                      - field: phone
+                        message: Phone number is invalid
+        '401':
+          description: 'Not authenticated: `UNAUTHENTICATED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                UNAUTHENTICATED:
+                  summary: UNAUTHENTICATED
+                  value:
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Please log in
+  /notifications/unread-count:
+    get:
+      tags:
+      - Notifications
+      operationId: getUnreadNotificationCount
+      summary: Count my unread notifications
+      description: Logged-in member. Poll about every 60 seconds and refresh on window focus. NOTIF-06.
+      responses:
+        '200':
+          description: Unread count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  unreadCount:
+                    type: integer
+                    minimum: 0
+                additionalProperties: false
+                required:
+                - unreadCount
+        '401':
+          description: 'Not authenticated: `UNAUTHENTICATED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                UNAUTHENTICATED:
+                  summary: UNAUTHENTICATED
+                  value:
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Please log in
+  /notifications/{id}/read:
+    post:
+      tags:
+      - Notifications
+      operationId: markNotificationRead
+      summary: Mark one notification as read
+      description: Logged-in owner. Repeated calls preserve the first readAt. Malformed and unknown ids return 404.
+        NOTIF-07.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Accept-Language
+        in: header
+        description: Arabic by default. English when the first language is English.
+        schema:
+          type: string
+          example: en
+      responses:
+        '200':
+          description: Read notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '403':
+          description: 'Not allowed: `FORBIDDEN`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: You are not allowed to do this
+        '404':
+          description: 'Not found: `NOT_FOUND`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                NOT_FOUND:
+                  summary: NOT_FOUND
+                  value:
+                    error:
+                      code: NOT_FOUND
+                      message: Not found
+        '401':
+          description: 'Not authenticated: `UNAUTHENTICATED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                UNAUTHENTICATED:
+                  summary: UNAUTHENTICATED
+                  value:
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Please log in
+  /notifications/read-all:
+    post:
+      tags:
+      - Notifications
+      operationId: markAllNotificationsRead
+      summary: Mark all my notifications as read
+      description: Logged-in member. Marks all currently unread notifications for the caller. NOTIF-07.
+      responses:
+        '200':
+          description: Number marked as read
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  updated:
+                    type: integer
+                    minimum: 0
+                additionalProperties: false
+                required:
+                - updated
+        '401':
+          description: 'Not authenticated: `UNAUTHENTICATED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                UNAUTHENTICATED:
+                  summary: UNAUTHENTICATED
+                  value:
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Please log in
 components:
   securitySchemes:
     bearerAuth:
@@ -9249,7 +9447,7 @@ components:
     Settings:
       type: "object"
       description: "All configurable values (SRS section 18)."
-      required: ["welcome_points", "gifts.first_service_points", "gifts.verified_badge_points", "pricing.level_multiplier", "pricing.complexity_multiplier", "pricing.provider_adjust_percent", "services.session_durations", "badge.reapply_days", "badge.max_links", "payments.pending_expiry_minutes", "payments.max_per_day", "matching.balanced_percent", "booking.pending_expiry_hours", "booking.auto_complete_hours", "booking.max_change_requests", "booking.change_redelivery_days", "booking.receiver_free_cancel_hours", "booking.reminder_hours_before", "dispute.max_images", "dispute.provider_response_hours", "review.window_days", "limits.max_active_services", "limits.max_profile_categories", "limits.max_links", "upload.max_image_mb", "auth.access_token_minutes", "auth.refresh_token_days", "auth.verify_email_hours", "auth.reset_password_minutes"]
+      required: ["welcome_points", "gifts.first_service_points", "gifts.verified_badge_points", "pricing.level_multiplier", "pricing.complexity_multiplier", "pricing.provider_adjust_percent", "services.session_durations", "badge.reapply_days", "badge.max_links", "payments.pending_expiry_minutes", "payments.max_per_day", "matching.balanced_percent", "booking.pending_expiry_hours", "booking.auto_complete_hours", "booking.max_change_requests", "booking.change_redelivery_days", "booking.receiver_free_cancel_hours", "booking.reminder_hours_before", "dispute.max_images", "dispute.provider_response_hours", "review.window_days", "limits.max_active_services", "limits.max_profile_categories", "limits.max_links", "upload.max_image_mb", "auth.access_token_minutes", "auth.refresh_token_days", "auth.verify_email_hours", "auth.reset_password_minutes", "notifications.retention_days", "notifications.max_per_user"]
       properties:
         welcome_points:
           type: "integer"
@@ -9390,6 +9588,16 @@ components:
           type: "integer"
           minimum: 1
           example: 60
+        notifications.retention_days:
+          type: integer
+          minimum: 1
+          example: 90
+          description: Days to keep read notifications before daily cleanup.
+        notifications.max_per_user:
+          type: integer
+          minimum: 1
+          example: 200
+          description: Maximum notifications kept per member after daily cleanup.
     SettingsUpdate:
       type: "object"
       description: "Send only the keys to change."
@@ -9533,6 +9741,16 @@ components:
           type: "integer"
           minimum: 1
           example: 60
+        notifications.retention_days:
+          type: integer
+          minimum: 1
+          example: 90
+          description: Days to keep read notifications before daily cleanup.
+        notifications.max_per_user:
+          type: integer
+          minimum: 1
+          example: 200
+          description: Maximum notifications kept per member after daily cleanup.
     VerifyEmailResponse:
       type: "object"
       description: "The verified member plus the welcome points this request gave."
@@ -9554,3 +9772,155 @@ components:
           type: "string"
           format: "binary"
           description: "JPG / PNG / WEBP, max 5 MB."
+    NotificationTarget:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - BOOKING
+          - PAYMENT
+          - WALLET
+          - VERIFICATION
+          - DISPUTE
+          - SERVICES
+          - PROFILE
+        id:
+          type: string
+          format: uuid
+          nullable: true
+      additionalProperties: false
+      required:
+      - kind
+      - id
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - BOOKING_REQUESTED
+          - BOOKING_ACCEPTED
+          - BOOKING_DECLINED
+          - BOOKING_CANCELLED
+          - BOOKING_DELIVERED
+          - BOOKING_CHANGES_REQUESTED
+          - BOOKING_COMPLETED
+          - BOOKING_EXPIRED
+          - SESSION_REMINDER
+          - DISPUTE_OPENED
+          - DISPUTE_QUEUED
+          - DISPUTE_RESOLVED
+          - POINTS_PURCHASED
+          - PAYMENT_FAILED
+          - FIRST_SERVICE_POINTS
+          - BADGE_APPROVED
+          - BADGE_REJECTED
+          - BADGE_REMOVED
+          - SUGGESTION_ACCEPTED
+        title:
+          type: string
+        body:
+          type: string
+        data:
+          type: object
+          properties:
+            bookingId:
+              type: string
+              format: uuid
+            serviceId:
+              type: string
+              format: uuid
+            paymentId:
+              type: string
+              format: uuid
+            disputeId:
+              type: string
+              format: uuid
+            requestId:
+              type: string
+              format: uuid
+            categoryId:
+              type: string
+              format: uuid
+            serviceTitle:
+              type: string
+            otherPartyName:
+              type: string
+            categoryNameAr:
+              type: string
+            categoryNameEn:
+              type: string
+            points:
+              type: integer
+              minimum: 0
+            refundedPoints:
+              type: integer
+              minimum: 0
+            bonusPoints:
+              type: integer
+              minimum: 0
+            autoCompleteAt:
+              type: string
+              format: date-time
+            scheduledAt:
+              type: string
+              format: date-time
+            canRequestAt:
+              type: string
+              format: date-time
+              nullable: true
+            role:
+              type: string
+              enum:
+              - PROVIDER
+              - RECEIVER
+            decision:
+              type: string
+              enum:
+              - APPROVED
+              - MERGED
+            reason:
+              type: string
+              enum:
+              - SUSPENSION
+          additionalProperties: false
+        target:
+          $ref: '#/components/schemas/NotificationTarget'
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - id
+      - type
+      - title
+      - body
+      - data
+      - target
+      - readAt
+      - createdAt
+    NotificationList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+        unreadCount:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - data
+      - meta
+      - unreadCount

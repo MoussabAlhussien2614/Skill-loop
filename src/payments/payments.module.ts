@@ -5,6 +5,7 @@ import { AdminActionsModule } from '../admin-actions/admin-actions.module.js';
 import { RateLimiter } from '../common/rate-limiter.js';
 import type { Env } from '../config/env.validation.js';
 import { MailModule } from '../mail/mail.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
 import { AdminPaymentsController } from './admin-payments.controller.js';
@@ -53,6 +54,7 @@ function paymentGatewayFactory(
     WalletModule,
     SettingsModule,
     MailModule,
+    NotificationsModule,
     AdminActionsModule,
   ],
   controllers: [

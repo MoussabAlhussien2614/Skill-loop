@@ -11,6 +11,7 @@ import {
 import { AppException } from '../common/app.exception.js';
 import { pageOf, skipTake, type Page } from '../common/pagination.js';
 import { MailService } from '../mail/mail.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   Complexity,
   ServiceType,
@@ -80,6 +81,7 @@ export class ServicesService {
     private readonly settings: SettingsService,
     private readonly gifts: GiftsService,
     private readonly mail: MailService,
+    private readonly notifications: NotificationsService,
   ) { }
 
   /**
@@ -147,6 +149,11 @@ export class ServicesService {
           manager,
           userId,
         );
+        if (gift.granted) {
+          await this.notifications.notify(manager, {
+            userId, type: 'FIRST_SERVICE_POINTS', data: { serviceId, points: gift.points },
+          });
+        }
         return { serviceId, user, gift };
       },
     );

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DataSource, In } from 'typeorm';
+import { DataSource, In, type EntityManager } from 'typeorm';
 import { AdminActionsService } from '../admin-actions/admin-actions.service.js';
 import {
   AdminCategoriesService,
@@ -19,6 +19,7 @@ import {
 import type { Page } from '../common/pagination.js';
 import type { SuggestionDecision } from '../mail/category-mail-templates.js';
 import { MailService } from '../mail/mail.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { ProfileCategoriesService } from '../profile/profile-categories.service.js';
 import { AdminServicesService } from '../services/admin-services.service.js';
 import { User } from '../users/user.entity.js';
@@ -51,6 +52,7 @@ export class AdminSuggestionsService {
     private readonly profileCategories: ProfileCategoriesService,
     private readonly adminActions: AdminActionsService,
     private readonly mail: MailService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   list(
@@ -98,12 +100,14 @@ export class AdminSuggestionsService {
             movedProfileCategoryIds: profile.movedIds,
           },
         });
-        return {
+        const moved = {
           suggestionName: suggestion.name,
           category,
           providerIds: services.map((s) => s.providerId),
           profileUserIds: profile.userIds,
         };
+        await this.record(manager, 'APPROVED', moved);
+        return moved;
       },
     );
     this.notify('APPROVED', moved);
@@ -158,12 +162,14 @@ export class AdminSuggestionsService {
             movedProfileCategoryIds: profile.movedIds,
           },
         });
-        return {
+        const moved = {
           suggestionName: suggestion.name,
           category,
           providerIds: services.map((s) => s.providerId),
           profileUserIds: profile.userIds,
         };
+        await this.record(manager, 'MERGED', moved);
+        return moved;
       },
     );
     this.notify('MERGED', moved);
@@ -190,6 +196,14 @@ export class AdminSuggestionsService {
       });
     });
     return this.suggestions.getResponse(suggestionId);
+  }
+
+  private record(manager: EntityManager, decision: 'APPROVED' | 'MERGED', moved: Moved) {
+    return this.notifications.notify(manager, {
+      userIds: [...moved.providerIds, ...moved.profileUserIds],
+      type: 'SUGGESTION_ACCEPTED',
+      data: { decision, categoryId: moved.category.id, categoryNameAr: moved.category.nameAr, categoryNameEn: moved.category.nameEn },
+    });
   }
 
   /**

@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminActionsModule } from '../admin-actions/admin-actions.module.js';
 import { CategoriesModule } from '../categories/categories.module.js';
 import { MailModule } from '../mail/mail.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { PricingModule } from '../pricing/pricing.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
@@ -26,6 +27,7 @@ import { ServicesService } from './services.service.js';
     SettingsModule,
     WalletModule,
     MailModule,
+    NotificationsModule,
     AdminActionsModule,
   ],
   controllers: [

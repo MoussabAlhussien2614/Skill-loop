@@ -7,6 +7,8 @@ import { UsersModule } from '../users/users.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
 import { AdminBookingsController } from './admin-bookings.controller.js';
 import { BookingEvent } from './booking-event.entity.js';
+import { BookingNotifications } from './booking-notifications.service.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { Booking } from './booking.entity.js';
 import { BookingNotifier } from './booking-notifier.service.js';
 import { BookingTransitions } from './booking-transitions.service.js';
@@ -24,12 +26,14 @@ import { BookingsService } from './bookings.service.js';
     SettingsModule,
     UsersModule,
     MailModule,
+    NotificationsModule,
   ],
   controllers: [BookingsController, AdminBookingsController],
   providers: [
     BookingsService,
     BookingTransitions,
     BookingNotifier,
+    BookingNotifications,
     BookingsJobsService,
     BookingsJobs,
   ],

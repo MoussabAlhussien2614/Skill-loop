@@ -13,6 +13,7 @@ import { DisputesModule } from '../src/disputes/disputes.module.js';
 import { DisputesService } from '../src/disputes/disputes.service.js';
 import type { UploadedImage } from '../src/disputes/evidence-files.interceptor.js';
 import { MailTransport } from '../src/mail/mail.transport.js';
+import { notificationRecipients } from './helpers/notifications.js';
 import { Service } from '../src/services/service.entity.js';
 import { LocalStorageService } from '../src/storage/local-storage.service.js';
 import type { User } from '../src/users/user.entity.js';
@@ -201,6 +202,8 @@ describe('Disputes (real database)', () => {
         decision: null,
       });
       expect(dispute.receiverImages).toHaveLength(2);
+      expect(await notificationRecipients(dataSource, 'DISPUTE_OPENED', { disputeId: dispute.id })).toEqual([reem.email]);
+      expect(await notificationRecipients(dataSource, 'DISPUTE_QUEUED', { disputeId: dispute.id })).toEqual([boss.email]);
       expect(dispute.receiverImages[0]).toMatch(
         /^http:\/\/api\.test\/api\/v1\/files\/disputes\/[0-9a-f-]{36}\.png\?expires=\d+&signature=/,
       );
@@ -458,6 +461,8 @@ describe('Disputes (real database)', () => {
       const { bookingId, disputeId } = await answeredDispute();
 
       const resolved = await decide(disputeId, 'SPLIT', 60);
+      expect(await notificationRecipients(dataSource, 'DISPUTE_RESOLVED', { disputeId, points: 60 })).toEqual([samer.email]);
+      expect(await notificationRecipients(dataSource, 'DISPUTE_RESOLVED', { disputeId, points: 40 })).toEqual([reem.email]);
 
       expect(resolved).toMatchObject({
         status: 'RESOLVED',

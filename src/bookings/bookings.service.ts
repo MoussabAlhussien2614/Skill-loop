@@ -11,6 +11,7 @@ import { Dispute } from '../disputes/dispute.entity.js';
 import { Review } from '../reviews/review.entity.js';
 import { BookingEvent } from './booking-event.entity.js';
 import { Booking } from './booking.entity.js';
+import { BookingNotifications } from './booking-notifications.service.js';
 import {
   BookingNotifier,
   type BookingNotice,
@@ -86,6 +87,7 @@ export class BookingsService {
     private readonly settings: SettingsService,
     private readonly transitions: BookingTransitions,
     private readonly notifier: BookingNotifier,
+    private readonly notifications: BookingNotifications,
   ) {}
 
   /** POST /bookings (9.3 #1, BOOKING-FLOW §8.1 order). */
@@ -165,6 +167,7 @@ export class BookingsService {
         actorId: userId,
         actorRole: 'RECEIVER',
       });
+      await this.notifications.record(manager, booking.id, 'REQUESTED');
       return booking.id;
     });
 
@@ -450,6 +453,7 @@ export class BookingsService {
         },
       );
       await this.transitions.refund(manager, booking);
+      await this.notifications.suspension(manager, booking, userId);
     }
     return bookings.map((b) => b.id);
   }
@@ -623,7 +627,9 @@ export class BookingsService {
       const role = roleOf(booking, userId);
       if (!role) throw forbidden();
       const rules = await this.ruleSettings(manager);
-      return fn({ manager, booking, role, userId, now: new Date(), rules });
+      const result = await fn({ manager, booking, role, userId, now: new Date(), rules });
+      if (result) await this.notifications.record(manager, bookingId, result);
+      return result;
     });
     if (notice) void this.notifier.send(bookingId, notice);
     return this.details(bookingId, userId);

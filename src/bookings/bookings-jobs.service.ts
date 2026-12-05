@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, LessThanOrEqual, type EntityManager } from 'typeorm';
 import { SettingsService } from '../settings/settings.service.js';
 import { Booking } from './booking.entity.js';
+import { BookingNotifications } from './booking-notifications.service.js';
 import { BookingNotifier } from './booking-notifier.service.js';
 import { BookingTransitions } from './booking-transitions.service.js';
 import {
@@ -27,6 +28,7 @@ export class BookingsJobsService {
     private readonly settings: SettingsService,
     private readonly transitions: BookingTransitions,
     private readonly notifier: BookingNotifier,
+    private readonly notifications: BookingNotifications,
   ) {}
 
   /** 9.3 #5: PENDING past `expiresAt` → CANCELLED (reason EXPIRED) + refund. Returns how many. */
@@ -60,6 +62,7 @@ export class BookingsJobsService {
           },
         );
         await this.transitions.refund(manager, booking);
+        await this.notifications.record(manager, id, 'EXPIRED');
         return true;
       });
       if (changed) {
@@ -92,6 +95,7 @@ export class BookingsJobsService {
           { action: 'AUTO_COMPLETED', actorId: null, actorRole: 'SYSTEM' },
         );
         await this.transitions.complete(manager, booking);
+        await this.notifications.record(manager, id, 'COMPLETED');
         return true;
       });
       if (changed) {
@@ -126,7 +130,10 @@ export class BookingsJobsService {
       [now, until],
     )) as [Array<{ id: string }>, number]; // TypeORM returns [rows, count] for UPDATE
     const rows = claimed[0];
-    for (const { id } of rows) void this.notifier.send(id, 'REMINDER');
+    for (const { id } of rows) {
+      void this.notifier.send(id, 'REMINDER');
+      void this.notifications.record(null, id, 'REMINDER');
+    }
     return rows.length;
   }
 

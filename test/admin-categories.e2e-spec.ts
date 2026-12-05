@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import { notificationRecipients } from './helpers/notifications.js';
 import { Category } from '../src/categories/category.entity.js';
 import type { User } from '../src/users/user.entity.js';
 import { adminActions, signIn, type Auth } from './helpers/admin.js';
@@ -467,6 +468,8 @@ describe('Admin categories and suggestions (e2e, ADM-02, ADM-03)', () => {
         .expect(200);
       const categoryId = res.body.resultCategory.id as string;
 
+      expect(await notificationRecipients(dataSource, 'SUGGESTION_ACCEPTED', { categoryId, decision: 'APPROVED' }))
+        .toEqual([lina.email, seed.reem.email, seed.samer.email].sort((a, b) => a.localeCompare(b)));
       expect(await profileRows(lina.id)).toEqual([
         {
           id: linaRow,
@@ -530,6 +533,8 @@ describe('Admin categories and suggestions (e2e, ADM-02, ADM-03)', () => {
       ]);
       const [log] = await adminActions(dataSource);
       expect(log.details.movedProfileCategoryIds).toEqual([omarRow]);
+      expect(await notificationRecipients(dataSource, 'SUGGESTION_ACCEPTED', { categoryId: DESIGN, decision: 'MERGED' }))
+        .toEqual([lina.email, omar.email, seed.reem.email, seed.samer.email].sort((a, b) => a.localeCompare(b)));
 
       await vi.waitFor(() => {
         expect(suggestionMails(lina.email)).toHaveLength(1);

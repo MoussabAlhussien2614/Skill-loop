@@ -35,11 +35,13 @@ const DEFAULTS = {
   'auth.refresh_token_days': 30,
   'auth.verify_email_hours': 24,
   'auth.reset_password_minutes': 60,
+  'notifications.retention_days': 90,
+  'notifications.max_per_user': 200,
 };
 
 describe('settingsSchema (OpenAPI Settings, SRS 18)', () => {
-  it('has the 29 contract keys and accepts the SRS defaults', () => {
-    expect(SETTING_KEYS).toHaveLength(29);
+  it('has the 31 contract keys and accepts the defaults', () => {
+    expect(SETTING_KEYS).toHaveLength(31);
     expect(settingsSchema.parse(DEFAULTS)).toEqual(DEFAULTS);
   });
 

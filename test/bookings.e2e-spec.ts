@@ -1,6 +1,9 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import type { MockInstance } from 'vitest';
 import { BookingEvent } from '../src/bookings/booking-event.entity.js';
+import { BookingNotifications } from '../src/bookings/booking-notifications.service.js';
+import { BookingNotifier } from '../src/bookings/booking-notifier.service.js';
 import { Booking } from '../src/bookings/booking.entity.js';
 import { BookingsJobsService } from '../src/bookings/bookings-jobs.service.js';
 import { BookingsModule } from '../src/bookings/bookings.module.js';
@@ -12,6 +15,8 @@ import type { User } from '../src/users/user.entity.js';
 import { WalletHistoryService } from '../src/wallet/wallet-history.service.js';
 import { WalletTransaction } from '../src/wallet/wallet-transaction.entity.js';
 import { WalletModule } from '../src/wallet/wallet.module.js';
+import type { NotificationType } from '../src/notifications/notification-types.js';
+import { notificationRecipients } from './helpers/notifications.js';
 import {
   insertUser,
   reloadUser,
@@ -56,6 +61,8 @@ describe('Bookings (real database)', () => {
   let bookings: BookingsService;
   let jobs: BookingsJobsService;
   let history: WalletHistoryService;
+  let sendBookingEmail: MockInstance<BookingNotifier['send']>;
+  let recordBookingNotification: MockInstance<BookingNotifications['record']>;
   const mail = new MemoryMailTransport();
 
   /** Reem provides, Samer receives (the BOOKING-FLOW example people). */
@@ -73,6 +80,17 @@ describe('Bookings (real database)', () => {
     bookings = moduleRef.get(BookingsService);
     jobs = moduleRef.get(BookingsJobsService);
     history = moduleRef.get(WalletHistoryService);
+    sendBookingEmail = vi.spyOn(moduleRef.get(BookingNotifier), 'send');
+    recordBookingNotification = vi.spyOn(moduleRef.get(BookingNotifications), 'record');
+  });
+
+  afterEach(async () => {
+    // Booking jobs can return while reminder writes are still taking foreign-key locks.
+    // Drain the real calls before the next test takes exclusive locks to truncate tables.
+    const calls = [...sendBookingEmail.mock.results, ...recordBookingNotification.mock.results];
+    await Promise.all(calls.flatMap((call) => call.type === 'return' ? [call.value] : []));
+    sendBookingEmail.mockClear();
+    recordBookingNotification.mockClear();
   });
 
   afterAll(() => moduleRef.close());
@@ -127,6 +145,12 @@ describe('Bookings (real database)', () => {
   const topUp = (user: User, points: number) =>
     dataSource.query(`UPDATE "users" SET "points_available" = $2 WHERE "id" = $1`, [user.id, points]);
   const subjects = (user: User) => mail.to(user.email).map((m) => m.subject);
+  const expectRecipients = (type: NotificationType, bookingId: string, subject: string) =>
+    vi.waitFor(async () => {
+      const emailRecipients = mail.sent.filter((m) => m.subject === subject).map((m) => m.to).sort((a, b) => a.localeCompare(b));
+      expect(emailRecipients).not.toHaveLength(0);
+      expect(await notificationRecipients(dataSource, type, { bookingId })).toEqual(emailRecipients);
+    });
 
   /** A booking moved along the happy path to `status`. */
   const bookingIn = async (
@@ -174,6 +198,7 @@ describe('Bookings (real database)', () => {
         { type: 'BOOKING_HOLD', availableChange: -100, heldChange: 100, bookingId: details.id },
       ]);
       await vi.waitFor(() => expect(subjects(reem)).toEqual(['New booking request: IELTS speaking practice']));
+      await expectRecipients('BOOKING_REQUESTED', details.id, 'New booking request: IELTS speaking practice');
     });
 
     it('keeps the snapshot when the service is edited later (SRV-04)', async () => {
@@ -285,6 +310,7 @@ describe('Bookings (real database)', () => {
         whatsappUrl: 'https://wa.me/962791234567',
       });
       await vi.waitFor(() => expect(subjects(samer)).toContain('Your booking was accepted'));
+      await expectRecipients('BOOKING_ACCEPTED', created.id, 'Your booking was accepted');
     });
 
     it('decline: full refund with the reason, and the receiver is told', async () => {
@@ -296,6 +322,7 @@ describe('Bookings (real database)', () => {
       expect(await balance(samer)).toEqual([150, 0]);
       expect((await walletRows(samer.id)).map((r) => r.type)).toEqual(['BOOKING_HOLD', 'BOOKING_REFUND']);
       await vi.waitFor(() => expect(subjects(samer)).toContain('Your booking was declined'));
+      await expectRecipients('BOOKING_DECLINED', id, 'Your booking was declined');
     });
 
     it('only the provider answers; strangers get 403, unknown ids 404', async () => {
@@ -320,6 +347,7 @@ describe('Bookings (real database)', () => {
       expect(cancelled).toMatchObject({ status: 'CANCELLED', cancelledBy: 'RECEIVER', cancelReason: 'Changed my mind' });
       expect(await balance(samer)).toEqual([150, 0]);
       await vi.waitFor(() => expect(subjects(reem)).toContain('Booking cancelled'));
+      await expectRecipients('BOOKING_CANCELLED', id, 'Booking cancelled');
     });
 
     it('provider cancels an accepted booking any time, with a full refund', async () => {
@@ -329,6 +357,7 @@ describe('Bookings (real database)', () => {
       expect(await bookings.cancel(reem.id, id, {})).toMatchObject({ status: 'CANCELLED', cancelledBy: 'PROVIDER' });
       expect(await balance(samer)).toEqual([150, 0]);
       await vi.waitFor(() => expect(subjects(samer)).toContain('Booking cancelled'));
+      await expectRecipients('BOOKING_CANCELLED', id, 'Booking cancelled');
     });
 
     it('session: receiver can cancel before the agreed date, not after it', async () => {
@@ -391,6 +420,7 @@ describe('Bookings (real database)', () => {
       expect(timer).toBe(72 * HOUR);
       expect((await bookings.get(samer.id, id)).allowedActions).toEqual(['CONFIRM', 'DISPUTE']);
       await vi.waitFor(() => expect(subjects(samer)).toContain('Delivered: IELTS speaking practice'));
+      await expectRecipients('BOOKING_DELIVERED', id, 'Delivered: IELTS speaking practice');
     });
 
     it('deliver: keeps the optional note and links', async () => {
@@ -418,6 +448,7 @@ describe('Bookings (real database)', () => {
       expect(dueIn).toBeGreaterThan(3 * DAY - HOUR);
       expect(dueIn).toBeLessThanOrEqual(3 * DAY);
       await vi.waitFor(() => expect(subjects(reem)).toContain('Changes requested: Logo design'));
+      await expectRecipients('BOOKING_CHANGES_REQUESTED', id, 'Changes requested: Logo design');
 
       await bookings.deliver(reem.id, id, {});
       await setBooking(id, { changeRequestsCount: 2 });
@@ -449,6 +480,7 @@ describe('Bookings (real database)', () => {
         expect(subjects(samer)).toContain('Booking completed: IELTS speaking practice');
         expect(subjects(reem)).toContain('Booking completed: IELTS speaking practice');
       });
+      await expectRecipients('BOOKING_COMPLETED', id, 'Booking completed: IELTS speaking practice');
     });
   });
 
@@ -515,6 +547,7 @@ describe('Bookings (real database)', () => {
       expect(await balance(samer)).toEqual([150, 100]); // one refunded, one still held
       await vi.waitFor(() => expect(subjects(samer)).toContain('Booking cancelled'));
       expect(await jobs.expireDue()).toBe(0);
+      await expectRecipients('BOOKING_EXPIRED', overdue, 'Booking cancelled');
     });
 
     it('auto-complete: an overdue DELIVERED booking is completed and paid once', async () => {
@@ -525,6 +558,7 @@ describe('Bookings (real database)', () => {
       expect(await jobs.autoCompleteDue()).toBe(0);
 
       expect((await bookings.get(reem.id, id)).events.at(-1)).toMatchObject({ action: 'AUTO_COMPLETED', actorRole: 'SYSTEM' });
+      await expectRecipients('BOOKING_COMPLETED', id, 'Booking completed: IELTS speaking practice');
       expect(await balance(reem)).toEqual([100, 0]);
       expect((await reloadUser(dataSource, reem.id)).completedBookingsCount).toBe(1);
     });
@@ -566,9 +600,16 @@ describe('Bookings (real database)', () => {
         expect(reminders(samer)).toEqual(['Reminder: "IELTS speaking practice" session']);
         expect(reminders(reem)).toEqual(['Reminder: "IELTS speaking practice" session']);
       });
+      await expectRecipients('SESSION_REMINDER', soon, 'Reminder: "IELTS speaking practice" session');
 
       await bookings.schedule(reem.id, soon, { scheduledAt: new Date(Date.now() + 20 * HOUR) });
       expect(await jobs.sendReminders()).toBe(1);
+      await vi.waitFor(() => {
+        expect(reminders(samer)).toHaveLength(2);
+        expect(reminders(reem)).toHaveLength(2);
+      });
+      await expectRecipients('SESSION_REMINDER', soon, 'Reminder: "IELTS speaking practice" session');
+      expect(await notificationRecipients(dataSource, 'SESSION_REMINDER', { bookingId: later })).toEqual([]);
     });
   });
 

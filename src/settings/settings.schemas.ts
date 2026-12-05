@@ -57,6 +57,8 @@ export const SETTINGS_SHAPE = {
   'auth.refresh_token_days': int(1),
   'auth.verify_email_hours': int(1),
   'auth.reset_password_minutes': int(1),
+  'notifications.retention_days': int(1),
+  'notifications.max_per_user': int(1),
 };
 
 export type SettingKey = keyof typeof SETTINGS_SHAPE;

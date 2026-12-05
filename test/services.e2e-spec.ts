@@ -1,5 +1,6 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import { notificationRecipients } from './helpers/notifications.js';
 import { CategorySuggestion } from '../src/categories/category-suggestion.entity.js';
 import { AppException } from '../src/common/app.exception.js';
 import { MailTransport } from '../src/mail/mail.transport.js';
@@ -258,6 +259,7 @@ describe('Services (real database)', () => {
       ]);
       await vi.waitFor(() => expect(mail.to(member.email)).toHaveLength(1));
       expect(mail.to(member.email)[0].subject).toMatch(/80/);
+      expect(await notificationRecipients(dataSource, 'FIRST_SERVICE_POINTS', { serviceId: created.id, points: 80 })).toEqual([member.email]);
     });
 
     it('gives nothing with the second service (giftPoints 0, no email)', async () => {
@@ -267,6 +269,7 @@ describe('Services (real database)', () => {
       const second = await services.create(member.id, deliverable());
 
       expect(second.giftPoints).toBe(0);
+      expect(await notificationRecipients(dataSource, 'FIRST_SERVICE_POINTS', { serviceId: second.id })).toEqual([]);
       expect((await reloadUser(dataSource, member.id)).pointsAvailable).toBe(
         80,
       );

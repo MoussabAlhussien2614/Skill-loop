@@ -23,6 +23,7 @@ import { AdminSuggestionsModule } from './admin-suggestions/admin-suggestions.mo
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { WalletModule } from './wallet/wallet.module.js';
 import { ProfileModule } from './profile/profile.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 
 /**
  * The feature modules, without the infrastructure (CoreModule). The seed-demo-server
@@ -46,6 +47,7 @@ export const FEATURE_MODULES = [
   AdminDashboardModule,
   PaymentsModule,
   ProfileModule,
+  NotificationsModule,
 ];
 
 @Module({

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Mahara bi Mahara API",
-    "version": "1.4.5",
+    "version": "1.4.6",
     "description": "The v1 REST API of **Mahara bi Mahara**: a platform where people exchange skills using **points** instead of paying each other. Members can also buy points packages; points never turn back into money.\n\nThis contract is generated from the SRS (`docs/srs/SRS-en.md`). Every endpoint lists the SRS requirement IDs it implements, so you can read the full rules there.\n\n## Basics\n\n| Topic | Rule |\n|---|---|\n| Base URL | `/api/v1` |\n| Format | JSON. `multipart/form-data` only for image uploads |\n| Auth | `Authorization: Bearer <accessToken>` (15 min). Renew with `POST /auth/refresh` |\n| IDs | UUID |\n| Dates | ISO 8601 in UTC, e.g. `2026-11-27T18:30:00Z` |\n| Language | `Accept-Language: ar` or `en` (error messages, emails for new accounts) |\n| Lists | `?page=1&pageSize=20` (max 50) and `{ \"data\": [...], \"meta\": {...} }` |\n| Points | Always integers |\n| Payments | **Simulated in this version**: `checkoutUrl` opens our own checkout page, **no real money is charged** (SRS 12.7) |\n| Email verification | Normally required: the member opens the link sent by email. **Temporary demo setting:** while the server runs with `AUTO_VERIFY_EMAIL=true` (no SMTP yet), new accounts are verified at registration. See `POST /auth/register` |\n| Not implemented yet | `POST /auth/google` (Google login, SRS AUTH-06, AUTH-07) is part of the contract, but the backend has no route for it yet: calling it returns 404 |\n\n## Who can call what\n\n- **Anyone**: endpoints marked \"Anyone (no login)\".\n- **Member**: any logged-in member.\n- **Verified member**: email verified **and** phone added. Needed to create services, book, buy points and request the verified badge.\n- **Payment gateway**: only `POST /payments/webhook`, checked by signature.\n- **Simulated checkout**: `/payments/simulated-checkout/*`, public pages opened in the member's browser (simulated mode only).\n- **Admin**: everything under `/admin`.\n\n## Bookings in one minute\n\nA receiver books a service, the points are **held**, the provider accepts, they agree on details on **WhatsApp**,\nthe provider marks it **delivered**, and the receiver **confirms** (or it auto-completes after 72h). Points then go to the provider.\n`GET /bookings/{id}` returns `allowedActions`: the frontend shows buttons only for those.\nDeliverables are handed over on WhatsApp: \"Mark delivered\" needs no note or link.\n\n## Points in one minute\n\n1 teaching hour = 80 points, a simple deliverable = 120. Gifts: welcome 150 (after email + phone), first service 80, verified badge 100.\nNot enough points? `422 INSUFFICIENT_POINTS`, then `GET /point-packages`, `POST /payments`, redirect to the gateway, come back and book again.\n\n## Errors\n\nEvery error has the same shape (`Error` schema). The `code` is stable; the `message` is translated.\n\n| HTTP | Code |\n|---|---|\n| 400 | `VALIDATION_ERROR` |\n| 401 | `UNAUTHENTICATED` |\n| 401 | `INVALID_CREDENTIALS` |\n| 401 | `INVALID_TOKEN` |\n| 403 | `FORBIDDEN` |\n| 403 | `EMAIL_NOT_VERIFIED` |\n| 403 | `PHONE_REQUIRED` |\n| 403 | `ACCOUNT_SUSPENDED` |\n| 404 | `NOT_FOUND` |\n| 409 | `EMAIL_TAKEN` |\n| 409 | `PHONE_TAKEN` |\n| 409 | `ALREADY_EXISTS` |\n| 409 | `INVALID_STATE_TRANSITION` |\n| 409 | `DUPLICATE_OPEN_BOOKING` |\n| 409 | `ALREADY_REVIEWED` |\n| 409 | `DISPUTE_EXISTS` |\n| 422 | `INSUFFICIENT_POINTS` |\n| 422 | `PRICE_OUT_OF_RANGE` |\n| 422 | `CANNOT_BOOK_OWN_SERVICE` |\n| 422 | `SERVICE_NOT_AVAILABLE` |\n| 422 | `LIMIT_REACHED` |\n| 422 | `REVIEW_WINDOW_CLOSED` |\n| 422 | `BADGE_REAPPLY_TOO_SOON` |\n| 422 | `PACKAGE_NOT_AVAILABLE` |\n| 400 | `INVALID_SIGNATURE` |\n| 429 | `RATE_LIMITED` |"
   },
   "servers": [
@@ -95,6 +95,10 @@
     {
       "name": "System",
       "description": "Health check. SRS section 16."
+    },
+    {
+      "name": "Notifications",
+      "description": "In-app notifications and unread state (NOTIF-04..09)."
     }
   ],
   "security": [
@@ -10539,6 +10543,316 @@
           }
         }
       }
+    },
+    "/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "listNotifications",
+        "summary": "List my notifications",
+        "description": "Logged-in member. Latest first with stable paging. unreadCount counts all unread notifications independently of the page and filter. Titles and bodies follow Accept-Language. NOTIF-05, NOTIF-06, NOTIF-08.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "unread"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/pageSize"
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Arabic by default. English when the first language is English.",
+            "schema": {
+              "type": "string",
+              "example": "en"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: `VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "VALIDATION_ERROR",
+                    "value": {
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "Some fields are invalid",
+                        "details": [
+                          {
+                            "field": "phone",
+                            "message": "Phone number is invalid"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated: `UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "UNAUTHENTICATED",
+                    "value": {
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Please log in"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "getUnreadNotificationCount",
+        "summary": "Count my unread notifications",
+        "description": "Logged-in member. Poll about every 60 seconds and refresh on window focus. NOTIF-06.",
+        "responses": {
+          "200": {
+            "description": "Unread count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "unreadCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "unreadCount"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated: `UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "UNAUTHENTICATED",
+                    "value": {
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Please log in"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/{id}/read": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "markNotificationRead",
+        "summary": "Mark one notification as read",
+        "description": "Logged-in owner. Repeated calls preserve the first readAt. Malformed and unknown ids return 404. NOTIF-07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Arabic by default. English when the first language is English.",
+            "schema": {
+              "type": "string",
+              "example": "en"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read notification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notification"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: `FORBIDDEN`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "summary": "FORBIDDEN",
+                    "value": {
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "You are not allowed to do this"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: `NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "NOT_FOUND",
+                    "value": {
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Not found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated: `UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "UNAUTHENTICATED",
+                    "value": {
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Please log in"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/read-all": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "markAllNotificationsRead",
+        "summary": "Mark all my notifications as read",
+        "description": "Logged-in member. Marks all currently unread notifications for the caller. NOTIF-07.",
+        "responses": {
+          "200": {
+            "description": "Number marked as read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "updated"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated: `UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "UNAUTHENTICATED",
+                    "value": {
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Please log in"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14216,7 +14530,9 @@
           "auth.access_token_minutes",
           "auth.refresh_token_days",
           "auth.verify_email_hours",
-          "auth.reset_password_minutes"
+          "auth.reset_password_minutes",
+          "notifications.retention_days",
+          "notifications.max_per_user"
         ],
         "properties": {
           "welcome_points": {
@@ -14406,6 +14722,18 @@
             "type": "integer",
             "minimum": 1,
             "example": 60
+          },
+          "notifications.retention_days": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 90,
+            "description": "Days to keep read notifications before daily cleanup."
+          },
+          "notifications.max_per_user": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 200,
+            "description": "Maximum notifications kept per member after daily cleanup."
           }
         }
       },
@@ -14600,6 +14928,18 @@
             "type": "integer",
             "minimum": 1,
             "example": 60
+          },
+          "notifications.retention_days": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 90,
+            "description": "Days to keep read notifications before daily cleanup."
+          },
+          "notifications.max_per_user": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 200,
+            "description": "Maximum notifications kept per member after daily cleanup."
           }
         }
       },
@@ -14635,6 +14975,206 @@
             "description": "JPG / PNG / WEBP, max 5 MB."
           }
         }
+      },
+      "NotificationTarget": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "BOOKING",
+              "PAYMENT",
+              "WALLET",
+              "VERIFICATION",
+              "DISPUTE",
+              "SERVICES",
+              "PROFILE"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id"
+        ]
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "BOOKING_REQUESTED",
+              "BOOKING_ACCEPTED",
+              "BOOKING_DECLINED",
+              "BOOKING_CANCELLED",
+              "BOOKING_DELIVERED",
+              "BOOKING_CHANGES_REQUESTED",
+              "BOOKING_COMPLETED",
+              "BOOKING_EXPIRED",
+              "SESSION_REMINDER",
+              "DISPUTE_OPENED",
+              "DISPUTE_QUEUED",
+              "DISPUTE_RESOLVED",
+              "POINTS_PURCHASED",
+              "PAYMENT_FAILED",
+              "FIRST_SERVICE_POINTS",
+              "BADGE_APPROVED",
+              "BADGE_REJECTED",
+              "BADGE_REMOVED",
+              "SUGGESTION_ACCEPTED"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "bookingId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "serviceId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "paymentId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "disputeId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "requestId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "categoryId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "serviceTitle": {
+                "type": "string"
+              },
+              "otherPartyName": {
+                "type": "string"
+              },
+              "categoryNameAr": {
+                "type": "string"
+              },
+              "categoryNameEn": {
+                "type": "string"
+              },
+              "points": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "refundedPoints": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bonusPoints": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "autoCompleteAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "scheduledAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "canRequestAt": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "PROVIDER",
+                  "RECEIVER"
+                ]
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "APPROVED",
+                  "MERGED"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "SUSPENSION"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "target": {
+            "$ref": "#/components/schemas/NotificationTarget"
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "title",
+          "body",
+          "data",
+          "target",
+          "readAt",
+          "createdAt"
+        ]
+      },
+      "NotificationList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "unreadCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta",
+          "unreadCount"
+        ]
       }
     }
   }

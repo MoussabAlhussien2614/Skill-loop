@@ -2,6 +2,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { AppException } from '../src/common/app.exception.js';
 import { MailTransport } from '../src/mail/mail.transport.js';
+import { notificationRecipients } from './helpers/notifications.js';
 import type { User } from '../src/users/user.entity.js';
 import { VerificationRequest } from '../src/verification/verification-request.entity.js';
 import { VerificationModule } from '../src/verification/verification.module.js';
@@ -222,6 +223,7 @@ describe('Verified badge (real database)', () => {
         'Your verified badge request was not approved',
       );
       expect(rejectedMail.text).toContain(`Reason: ${REASON}`);
+      expect(await notificationRecipients(dataSource, 'BADGE_REJECTED', { canRequestAt: expected })).toEqual([member.email]);
       expect(rejectedMail.text).toContain(
         `You can send a new request on ${expected.slice(0, 10)}.`,
       );
@@ -277,6 +279,7 @@ describe('Verified badge (real database)', () => {
       expect(after.pointsAvailable).toBe(100);
       expect(await badgeBonusRows(member.id)).toBe(1);
       const [approvedMail] = mail.to(member.email);
+      expect(await notificationRecipients(dataSource, 'BADGE_APPROVED', { bonusPoints: 100 })).toEqual([member.email]);
       expect(approvedMail.subject).toBe('You have the verified badge');
       expect(approvedMail.text).toContain('We added 100 gift points');
       // a member with the badge cannot ask again
@@ -329,6 +332,7 @@ describe('Verified badge (real database)', () => {
       expect(after.pointsAvailable).toBe(100);
       expect(await badgeBonusRows(member.id)).toBe(1);
       const [secondMail] = mail.to(member.email);
+      expect(await notificationRecipients(dataSource, 'BADGE_REMOVED', {})).toEqual([member.email]);
       expect(secondMail.subject).toBe('You have the verified badge');
       expect(secondMail.text).not.toContain('gift points'); // no second bonus
 

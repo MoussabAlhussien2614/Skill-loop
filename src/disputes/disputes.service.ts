@@ -6,6 +6,8 @@ import { BookingTransitions } from '../bookings/booking-transitions.service.js';
 import { roleOf } from '../bookings/bookings.responses.js';
 import { BookingsService } from '../bookings/bookings.service.js';
 import { AppException } from '../common/app.exception.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { User } from '../users/user.entity.js';
 import { Dispute } from './dispute.entity.js';
 import { DisputeNotifier } from './dispute-notifier.service.js';
 import { toDispute, type DisputeResponse } from './disputes.responses.js';
@@ -29,6 +31,7 @@ export class DisputesService {
     private readonly transitions: BookingTransitions,
     private readonly evidence: EvidenceService,
     private readonly notifier: DisputeNotifier,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** POST /bookings/{id}/dispute (9.3 #12, #13; DISP-01..03). */
@@ -86,6 +89,17 @@ export class DisputesService {
             note: input.reason,
           },
         );
+        const data = { disputeId: dispute.id, bookingId, serviceTitle: locked.serviceTitle };
+        await this.notifications.notify(manager, {
+          userId: locked.providerId, type: 'DISPUTE_OPENED',
+          data: { ...data, otherPartyName: booking.receiver.fullName },
+        });
+        const admins = await manager.find(User, {
+          where: { role: 'ADMIN', status: 'ACTIVE' }, select: { id: true },
+        });
+        await this.notifications.notify(manager, {
+          userIds: admins.map((admin) => admin.id), type: 'DISPUTE_QUEUED', data,
+        });
         return dispute.id;
       });
     } catch (error) {

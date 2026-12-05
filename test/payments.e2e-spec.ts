@@ -25,6 +25,7 @@ import {
   testDatabaseModule,
 } from './helpers/test-db.js';
 import { MemoryMailTransport } from './helpers/memory-mail.js';
+import { notificationRecipients } from './helpers/notifications.js';
 import {
   SCALE_PACKAGE,
   SEEDED_PACKAGES,
@@ -395,6 +396,7 @@ describe('Buying points (real database, HTTP)', () => {
       expect((await reloadUser(dataSource, user.id)).pointsAvailable).toBe(150);
       expect(await purchases(user.id)).toHaveLength(1);
       expect(mail.to(user.email)).toHaveLength(1); // one receipt
+      expect(await notificationRecipients(dataSource, 'POINTS_PURCHASED', { points: 150 })).toEqual([user.email]);
     });
 
     it('two first webhooks at the same time still add the points once', async () => {
@@ -478,6 +480,7 @@ describe('Buying points (real database, HTTP)', () => {
       const [failedMail] = mail.to(user.email);
       expect(failedMail.subject).toBe('Your payment did not go through');
       expect(failedMail.text).toContain('Reason: Card declined');
+      await vi.waitFor(async () => expect(await notificationRecipients(dataSource, 'PAYMENT_FAILED', { paymentId: payment.id })).toEqual([user.email]));
 
       await paid(reference).expect(200);
       row = await paymentRow(payment.id);

@@ -6,6 +6,7 @@ import { BookingTransitions } from '../bookings/booking-transitions.service.js';
 import type { BookingWithSides } from '../bookings/bookings.responses.js';
 import { BookingsService } from '../bookings/bookings.service.js';
 import { pageOf, skipTake, type Page } from '../common/pagination.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { User } from '../users/user.entity.js';
 import { Dispute } from './dispute.entity.js';
@@ -40,6 +41,7 @@ export class AdminDisputesService {
     private readonly settings: SettingsService,
     private readonly evidence: EvidenceService,
     private readonly notifier: DisputeNotifier,
+    private readonly notifications: NotificationsService,
     private readonly adminActions: AdminActionsService,
   ) {}
 
@@ -152,6 +154,15 @@ export class AdminDisputesService {
           receiverPercent: input.receiverPercent,
           refundPoints: refund,
         },
+      });
+      const data = { disputeId, bookingId: booking.id, serviceTitle: booking.serviceTitle };
+      await this.notifications.notify(manager, {
+        userId: booking.receiverId, type: 'DISPUTE_RESOLVED',
+        data: { ...data, role: 'RECEIVER', points: refund },
+      });
+      await this.notifications.notify(manager, {
+        userId: booking.providerId, type: 'DISPUTE_RESOLVED',
+        data: { ...data, role: 'PROVIDER', points: booking.pricePoints - refund },
       });
     });
 

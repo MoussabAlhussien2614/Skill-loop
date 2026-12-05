@@ -23,6 +23,8 @@ feature branch ──PR──► dev ──PR──► main ──push──► 
 
 `main` and `dev` have **GitHub rulesets** that require the CI job **`check`** to pass. A pull request cannot be merged while `check` is red or still running.
 
+Use **Create a merge commit** for a `dev` → `main` release so Git records the shared history. If a release merge needs reconciliation, merge `main` into a branch based on `dev`, resolve the merge there, and bring it back into `dev` with a merge commit before releasing.
+
 ## 2. CI: `ci.yml`, job `check`
 
 **Triggers:**

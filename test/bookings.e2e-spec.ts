@@ -1,6 +1,9 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import type { MockInstance } from 'vitest';
 import { BookingEvent } from '../src/bookings/booking-event.entity.js';
+import { BookingNotifications } from '../src/bookings/booking-notifications.service.js';
+import { BookingNotifier } from '../src/bookings/booking-notifier.service.js';
 import { Booking } from '../src/bookings/booking.entity.js';
 import { BookingsJobsService } from '../src/bookings/bookings-jobs.service.js';
 import { BookingsModule } from '../src/bookings/bookings.module.js';
@@ -58,6 +61,8 @@ describe('Bookings (real database)', () => {
   let bookings: BookingsService;
   let jobs: BookingsJobsService;
   let history: WalletHistoryService;
+  let sendBookingEmail: MockInstance<BookingNotifier['send']>;
+  let recordBookingNotification: MockInstance<BookingNotifications['record']>;
   const mail = new MemoryMailTransport();
 
   /** Reem provides, Samer receives (the BOOKING-FLOW example people). */
@@ -75,6 +80,17 @@ describe('Bookings (real database)', () => {
     bookings = moduleRef.get(BookingsService);
     jobs = moduleRef.get(BookingsJobsService);
     history = moduleRef.get(WalletHistoryService);
+    sendBookingEmail = vi.spyOn(moduleRef.get(BookingNotifier), 'send');
+    recordBookingNotification = vi.spyOn(moduleRef.get(BookingNotifications), 'record');
+  });
+
+  afterEach(async () => {
+    // Booking jobs can return while reminder writes are still taking foreign-key locks.
+    // Drain the real calls before the next test takes exclusive locks to truncate tables.
+    const calls = [...sendBookingEmail.mock.results, ...recordBookingNotification.mock.results];
+    await Promise.all(calls.flatMap((call) => call.type === 'return' ? [call.value] : []));
+    sendBookingEmail.mockClear();
+    recordBookingNotification.mockClear();
   });
 
   afterAll(() => moduleRef.close());
@@ -588,6 +604,12 @@ describe('Bookings (real database)', () => {
 
       await bookings.schedule(reem.id, soon, { scheduledAt: new Date(Date.now() + 20 * HOUR) });
       expect(await jobs.sendReminders()).toBe(1);
+      await vi.waitFor(() => {
+        expect(reminders(samer)).toHaveLength(2);
+        expect(reminders(reem)).toHaveLength(2);
+      });
+      await expectRecipients('SESSION_REMINDER', soon, 'Reminder: "IELTS speaking practice" session');
+      expect(await notificationRecipients(dataSource, 'SESSION_REMINDER', { bookingId: later })).toEqual([]);
     });
   });
 

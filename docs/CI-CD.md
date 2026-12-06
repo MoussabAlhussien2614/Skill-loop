@@ -18,14 +18,14 @@ CI uses disposable credentials and storage. See [Testing](testing/README.md) for
 
 ## 2. Image publication
 
-[docker-image.yml](../.github/workflows/docker-image.yml) waits for CI to succeed on a trusted push to `main`. It builds the commit tested by CI and publishes `ghcr.io/<owner>/skill-loop:sha-<full-commit-sha>` with an OCI revision label. Publication uses the built-in GitHub token. The production server promotes the image explicitly after migrations.
+[docker-image.yml](../.github/workflows/docker-image.yml) waits for CI to succeed on a trusted push to `main`. It builds the commit tested by CI and publishes `ghcr.io/<owner>/skill-loop:sha-<full-commit-sha>` with an OCI revision label. If that commit is still the tip of `main`, the workflow also points `:main` to the same image. Publication uses the built-in GitHub token.
 
 The multi-stage [Dockerfile](../Dockerfile) installs with the lockfile, compiles the app, prunes dev dependencies, and runs `node dist/main.js` as a non-root user. The runtime starts with `NODE_ENV=production`. Production configuration is supplied on the server.
 
 ## 3. Production release
 
 1. Merge the green `dev` → `main` PR and wait for the **Docker image** workflow to publish its SHA tag.
-2. On the production host, record the current running image digest and confirm that a restorable database backup is available. If an updater follows the old `:main` alias, reconfigure it to use the explicitly selected release image so deployment stays under operator control.
+2. The production updater follows `:main`, pulls the image and runs migrations from it before switching the API. It keeps serving the previous release if migrations fail. For a manual release, record the running image digest and confirm a restorable database backup is available before proceeding with the SHA tag below.
 3. Pull the published image, resolve its digest, and run migrations once from that image with the production env file. Run the migration container on the API's Docker network if PostgreSQL is reachable through that network. If the migration fails, keep serving the previous release and investigate.
 
    ```bash
@@ -46,7 +46,7 @@ The multi-stage [Dockerfile](../Dockerfile) installs with the lockfile, compiles
    curl --fail --max-time 5 "$API_URL/api/v1/categories"
    ```
 
-Use backwards-compatible schema changes when old and new processes can overlap. For an incompatible upgrade, coordinate a maintenance window. SMTP-less production demos disable outgoing mail without logging its contents. Set SMTP before offering verification and password reset by email.
+Use backwards-compatible schema changes when old and new processes can overlap. For an incompatible upgrade, coordinate a maintenance window. SMTP-less production demos disable outgoing mail without logging its contents. When SMTP is configured, the transport skips recipients at `@demo.skillloop.test`. Set SMTP before offering verification and password reset by email.
 
 ## 4. Rollback
 

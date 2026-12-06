@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer';
+import { DEMO_EMAIL_DOMAIN } from '../common/demo-email-domain.js';
 import { type MailMessage, MailTransport } from './mail.transport.js';
 
 export interface SmtpOptions {
@@ -25,6 +26,7 @@ export class SmtpMailTransport extends MailTransport {
   }
 
   async send(message: MailMessage): Promise<void> {
+    if (message.to.trim().toLowerCase().endsWith(`@${DEMO_EMAIL_DOMAIN}`)) return;
     await this.transporter.sendMail({ from: this.options.from, ...message });
   }
 }

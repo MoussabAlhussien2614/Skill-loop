@@ -4,9 +4,6 @@
  * rest through the app's own services. Mostly Arabic, some English.
  */
 
-/** Every demo account ends with this domain: it can never receive email. */
-export const DEMO_EMAIL_DOMAIN = 'demo.skillloop.test';
-
 /**
  * One password for every demo member. Public on purpose (the repository is
  * public): only for the demo server. Never run seed-demo-server where real users are.

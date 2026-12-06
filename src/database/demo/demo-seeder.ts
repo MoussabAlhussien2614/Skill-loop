@@ -33,6 +33,7 @@ import {
 import { Category } from '../../categories/category.entity.js';
 import { CategorySuggestion } from '../../categories/category-suggestion.entity.js';
 import { normalizeName } from '../../categories/category-suggestions.service.js';
+import { DEMO_EMAIL_DOMAIN } from '../../common/demo-email-domain.js';
 import type { Env } from '../../config/env.validation.js';
 import { AdminDisputesService } from '../../disputes/admin-disputes.service.js';
 import type { DisputeReason } from '../../disputes/disputes.constants.js';
@@ -70,7 +71,6 @@ import { VerificationService } from '../../verification/verification.service.js'
 import { WelcomeService } from '../../wallet/welcome.service.js';
 import {
   ACCOUNT_NOTES,
-  DEMO_EMAIL_DOMAIN,
   DEMO_PASSWORD,
   MEMBERS,
   SERVICES,

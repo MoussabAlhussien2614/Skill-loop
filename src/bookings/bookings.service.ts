@@ -12,6 +12,7 @@ import { Review } from '../reviews/review.entity.js';
 import { BookingEvent } from './booking-event.entity.js';
 import { Booking } from './booking.entity.js';
 import { BookingNotifications } from './booking-notifications.service.js';
+import { bookingForParticipant } from './booking-access.js';
 import {
   BookingNotifier,
   type BookingNotice,
@@ -204,7 +205,7 @@ export class BookingsService {
     );
   }
 
-  /** GET /bookings/{id}: either side only (403 otherwise). */
+  /** GET /bookings/{id}: either side only. */
   async get(
     userId: string,
     bookingId: string,
@@ -402,11 +403,16 @@ export class BookingsService {
     });
   }
 
-  /** A booking with both sides, for other modules (disputes) that read it. Null when missing. */
-  findWithSides(bookingId: string): Promise<BookingWithSides | null> {
+  /** Loads both sides. Member callers pass their ID to scope the lookup to their bookings. */
+  findWithSides(
+    bookingId: string,
+    participantId?: string,
+  ): Promise<BookingWithSides | null> {
     if (!z.uuid().safeParse(bookingId).success) return Promise.resolve(null);
     return this.dataSource.getRepository(Booking).findOne({
-      where: { id: bookingId },
+      where: participantId === undefined
+        ? { id: bookingId }
+        : bookingForParticipant(bookingId, participantId),
       relations: { receiver: true, provider: true },
     }) as Promise<BookingWithSides | null>;
   }
@@ -608,8 +614,8 @@ export class BookingsService {
   // ---------------------------------------------------------------------------
 
   /**
-   * Runs one member action: locks the booking, checks the caller is a side
-   * (403) and hands over to `fn`, which checks the status (409) and writes.
+   * Locks a booking scoped to its participant, then lets the action check
+   * the caller's side and the booking status.
    * The email goes after commit; the response is the fresh BookingDetails.
    */
   private async act(
@@ -619,13 +625,10 @@ export class BookingsService {
   ): Promise<BookingDetailsResponse> {
     assertUuid(bookingId);
     const notice = await this.dataSource.transaction(async (manager) => {
-      const booking = await manager.getRepository(Booking).findOne({
-        where: { id: bookingId },
-        lock: { mode: 'pessimistic_write' },
-      });
+      const booking = await this.transitions.lock(manager, bookingId, userId);
       if (!booking) throw notFound();
       const role = roleOf(booking, userId);
-      if (!role) throw forbidden();
+      if (!role) throw notFound();
       const rules = await this.ruleSettings(manager);
       const result = await fn({ manager, booking, role, userId, now: new Date(), rules });
       if (result) await this.notifications.record(manager, bookingId, result);
@@ -640,13 +643,10 @@ export class BookingsService {
     userId: string,
   ): Promise<BookingDetailsResponse> {
     assertUuid(bookingId);
-    const booking = (await this.dataSource.getRepository(Booking).findOne({
-      where: { id: bookingId },
-      relations: { receiver: true, provider: true },
-    })) as BookingWithSides | null;
+    const booking = await this.findWithSides(bookingId, userId);
     if (!booking) throw notFound();
     const role = roleOf(booking, userId);
-    if (!role) throw forbidden();
+    if (!role) throw notFound();
 
     const [events, rules, dispute, reviewed, reviewWindowDays] =
       await Promise.all([
@@ -706,14 +706,6 @@ function isUniqueViolation(error: unknown, constraint: string): boolean {
 
 function notFound(): AppException {
   return new AppException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Not found');
-}
-
-function forbidden(): AppException {
-  return new AppException(
-    HttpStatus.FORBIDDEN,
-    'FORBIDDEN',
-    'You are not allowed to do this',
-  );
 }
 
 function invalidTransition(): AppException {

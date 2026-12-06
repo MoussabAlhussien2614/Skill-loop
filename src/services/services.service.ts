@@ -159,7 +159,7 @@ export class ServicesService {
     );
 
     if (gift.granted) void this.mail.sendFirstServicePoints(user, gift.points);
-    const service = await this.loadWithRelations(serviceId);
+    const service = await this.loadOwnedWithRelations(serviceId, userId);
     return {
       ...toService(service),
       giftPoints: gift.granted ? gift.points : 0,
@@ -229,7 +229,7 @@ export class ServicesService {
         await manager.update(Service, { id: serviceId }, changes);
       }
     });
-    return toService(await this.loadWithRelations(serviceId));
+    return toService(await this.loadOwnedWithRelations(serviceId, userId));
   }
 
   /** PATCH /services/{id}/status (SRV-06, SRV-08, SRV-R4). */
@@ -258,7 +258,7 @@ export class ServicesService {
         status === 'ARCHIVED' ? { status, archivedBy: userId } : { status },
       );
     });
-    return toService(await this.loadWithRelations(serviceId));
+    return toService(await this.loadOwnedWithRelations(serviceId, userId));
   }
 
   /**
@@ -544,40 +544,34 @@ export class ServicesService {
     return user;
   }
 
-  /** 404 when it doesn't exist, 403 when it isn't the caller's (services are public, so nothing leaks). */
   private async lockOwnService(
     manager: EntityManager,
     serviceId: string,
     userId: string,
   ): Promise<Service> {
     const service = await manager.getRepository(Service).findOne({
-      where: { id: serviceId },
+      where: { id: serviceId, providerId: userId },
       lock: { mode: 'pessimistic_write' },
     });
     if (!service) throw notFound();
-    if (service.providerId !== userId) {
-      throw new AppException(
-        HttpStatus.FORBIDDEN,
-        'FORBIDDEN',
-        'You are not allowed to do this',
-      );
-    }
     return service;
   }
 
   private findWithRelations(
     serviceId: string,
+    providerId?: string,
   ): Promise<ServiceWithRelations | null> {
     return this.dataSource.getRepository(Service).findOne({
-      where: { id: serviceId },
+      where: providerId === undefined ? { id: serviceId } : { id: serviceId, providerId },
       relations: { provider: true, category: true },
     }) as Promise<ServiceWithRelations | null>;
   }
 
-  private async loadWithRelations(
+  private async loadOwnedWithRelations(
     serviceId: string,
+    userId: string,
   ): Promise<ServiceWithRelations> {
-    const service = await this.findWithRelations(serviceId);
+    const service = await this.findWithRelations(serviceId, userId);
     if (!service) throw notFound();
     return service;
   }

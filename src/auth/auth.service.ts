@@ -19,6 +19,7 @@ import { RateLimiter } from '../common/rate-limiter.js';
 import { ConfigService } from '@nestjs/config';
 import { Env } from '../config/env.validation.js';
 import { isUniqueViolation } from '../common/db-errors.js';
+import { DEFAULT_ROLE } from './permissions.js';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -114,6 +115,7 @@ export class AuthService implements OnModuleInit {
           email: input.email,
           phone: input.phone,
           passwordHash,
+          role: DEFAULT_ROLE,
           language,
           emailVerifiedAt: autoVerify ? new Date() : null,
         });

@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
-import { Public } from '@nestjs/authentication';
+import { Permissions, Public } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
 import {
   pageQuerySchema,
@@ -21,6 +22,7 @@ import { ReviewsService } from './reviews.service.js';
 export class ReviewsController {
   constructor(private readonly reviews: ReviewsService) {}
 
+  @Permissions(Permission.REVIEW_CREATE)
   @Post('bookings/:id/review')
   create(
     @CurrentAuthUser() user: AuthUser,

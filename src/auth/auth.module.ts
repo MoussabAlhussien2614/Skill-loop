@@ -25,6 +25,7 @@ import { AuthCleanupJob } from './auth-cleanup.job.js';
 @Module({
   imports: [
     AuthenticationModule.forRootAsync({
+      globalGuard: false,
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
         accessToken: {

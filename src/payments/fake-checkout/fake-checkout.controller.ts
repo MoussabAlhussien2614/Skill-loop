@@ -7,7 +7,7 @@ import {
   Redirect,
   Res,
 } from '@nestjs/common';
-import { Public } from '@nestjs/authentication';
+import { Public } from '../../auth/authorization.decorators.js';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { z } from 'zod';

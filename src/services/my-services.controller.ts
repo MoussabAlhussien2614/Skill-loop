@@ -1,4 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
 import type { Page } from '../common/pagination.js';
 import type { ServiceResponse } from './services.responses.js';
@@ -11,6 +13,7 @@ export class MyServicesController {
   constructor(private readonly services: ServicesService) {}
 
   /** Logged-in member: all statuses (SRV-06). */
+  @Permissions(Permission.SERVICE_READ)
   @Get()
   list(
     @CurrentAuthUser() user: AuthUser,

@@ -8,6 +8,8 @@ import {
   UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
 import type { DisputeResponse } from './disputes.responses.js';
 import {
@@ -32,6 +34,7 @@ export class DisputesController {
   constructor(private readonly disputes: DisputesService) {}
 
   /** The booking's receiver (9.3 #12, #13). */
+  @Permissions(Permission.DISPUTE_OPEN)
   @Post('bookings/:id/dispute')
   @UseInterceptors(EvidenceFilesInterceptor)
   open(
@@ -44,6 +47,7 @@ export class DisputesController {
   }
 
   /** Either side of the booking. */
+  @Permissions(Permission.DISPUTE_READ)
   @Get('disputes/:id')
   get(
     @CurrentAuthUser() user: AuthUser,
@@ -54,6 +58,7 @@ export class DisputesController {
 
   /** The booking's provider, once (DISP-04). */
   @HttpCode(200)
+  @Permissions(Permission.DISPUTE_RESPOND)
   @Post('disputes/:id/response')
   @UseInterceptors(EvidenceFilesInterceptor)
   respond(

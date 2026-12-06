@@ -617,7 +617,7 @@ describe('Services (real database)', () => {
             title: 'Taken over title',
           }),
         ),
-      ).toMatchObject({ status: 403, body: { code: 'FORBIDDEN' } });
+      ).toMatchObject({ status: 404, body: { code: 'NOT_FOUND' } });
       expect(
         await appError(() =>
           services.update(member.id, '00000000-0000-4000-8000-000000000000', {
@@ -699,7 +699,7 @@ describe('Services (real database)', () => {
         await appError(() =>
           services.changeStatus(stranger.id, created.id, 'PAUSED'),
         ),
-      ).toMatchObject({ status: 403, body: { code: 'FORBIDDEN' } });
+      ).toMatchObject({ status: 404, body: { code: 'NOT_FOUND' } });
     });
   });
 

@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import { Public } from '@nestjs/authentication';
+import { Public } from '../auth/authorization.decorators.js';
 import type { PointPackageResponse } from './payments.responses.js';
 import { PointPackagesService } from './point-packages.service.js';
 

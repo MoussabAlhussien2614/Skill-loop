@@ -7,8 +7,9 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
-import { RequireAdmin } from '../auth/guards/index.js';
 import type { Page } from '../common/pagination.js';
 import {
   reasonSchema,
@@ -31,7 +32,6 @@ import {
 import { AdminUsersService } from './admin-users.service.js';
 
 /** Members in the admin panel (SRS 14, ADM-05, ADM-06). Admins only. */
-@RequireAdmin()
 @Controller('admin/users')
 export class AdminUsersController {
   constructor(
@@ -40,6 +40,7 @@ export class AdminUsersController {
   ) {}
 
   /** Search members by name, email or phone. */
+  @Permissions(Permission.MEMBER_READ)
   @Get()
   list(
     @Query({ schema: adminUsersQuerySchema }) query: AdminUsersQuery,
@@ -48,6 +49,7 @@ export class AdminUsersController {
   }
 
   /** Profile, balances, booking counts and the last 20 transactions. */
+  @Permissions(Permission.MEMBER_READ)
   @Get(':id')
   details(@Param('id') id: string): Promise<AdminUserDetailsResponse> {
     return this.adminUsers.details(id);
@@ -55,6 +57,7 @@ export class AdminUsersController {
 
   /** Logs the member out everywhere and cancels their PENDING bookings with full refunds. */
   @HttpCode(200)
+  @Permissions(Permission.MEMBER_SUSPEND)
   @Post(':id/suspend')
   suspend(
     @CurrentAuthUser() admin: AuthUser,
@@ -65,6 +68,7 @@ export class AdminUsersController {
   }
 
   @HttpCode(200)
+  @Permissions(Permission.MEMBER_UNSUSPEND)
   @Post(':id/unsuspend')
   unsuspend(
     @CurrentAuthUser() admin: AuthUser,
@@ -75,6 +79,7 @@ export class AdminUsersController {
 
   /** An ADMIN_ADJUSTMENT; the balance never goes below 0. */
   @HttpCode(200)
+  @Permissions(Permission.MEMBER_ADJUST_POINTS)
   @Post(':id/points-adjustment')
   adjustPoints(
     @CurrentAuthUser() admin: AuthUser,
@@ -89,6 +94,7 @@ export class AdminUsersController {
    * member; no points are taken back. Answers the member's admin view.
    */
   @HttpCode(200)
+  @Permissions(Permission.MEMBER_REMOVE_BADGE)
   @Post(':id/remove-badge')
   async removeBadge(
     @CurrentAuthUser() admin: AuthUser,

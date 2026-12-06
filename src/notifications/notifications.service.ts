@@ -95,14 +95,8 @@ export class NotificationsService {
       { id, userId, readAt: IsNull() },
       { readAt: () => 'now()' },
     );
-    const row = await repo.findOneBy({ id });
+    const row = await repo.findOneBy({ id, userId });
     if (!row) throw notFound();
-    if (row.userId !== userId)
-      throw new AppException(
-        403,
-        'FORBIDDEN',
-        'This notification belongs to another member',
-      );
     return response(row, language);
   }
 

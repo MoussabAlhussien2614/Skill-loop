@@ -1,11 +1,13 @@
 import { applyDecorators, UseGuards } from '@nestjs/common';
-import { AdminGuard } from './admin.guard.js';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { PermissionsGuard } from './permissions.guard.js';
 import { VerifiedGuard } from './verified.guard.js';
 
 /** Route needs an activated member (email verified + phone). Login is already required globally. */
 export const RequireVerified = () => applyDecorators(UseGuards(VerifiedGuard));
 
-/** Route is for admins only. */
-export const RequireAdmin = () => applyDecorators(UseGuards(AdminGuard));
-
-export { AdminGuard, VerifiedGuard };
+export const AUTH_GUARD_PROVIDERS = [
+  { provide: APP_GUARD, useClass: JwtAuthGuard },
+  { provide: APP_GUARD, useClass: PermissionsGuard },
+];

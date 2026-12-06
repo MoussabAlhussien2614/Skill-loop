@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConditionalModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module.js';
+import { AUTH_GUARD_PROVIDERS } from './auth/guards/index.js';
 import { BookingsModule } from './bookings/bookings.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { CoreModule } from './core/core.module.js';
@@ -58,5 +59,6 @@ export const FEATURE_MODULES = [
     ConditionalModule.registerWhen(FakeCheckoutModule, isFakeCheckoutEnabled),
   ],
   controllers: [HealthController],
+  providers: AUTH_GUARD_PROVIDERS,
 })
 export class AppModule {}

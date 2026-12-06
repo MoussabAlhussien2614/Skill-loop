@@ -1,6 +1,7 @@
 import { Body, Controller, Param, Patch } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
-import { RequireAdmin } from '../auth/guards/index.js';
 import { AdminReviewsService } from './admin-reviews.service.js';
 import type { AdminReviewResponse } from './reviews.responses.js';
 import {
@@ -9,11 +10,11 @@ import {
 } from './reviews.schemas.js';
 
 /** Reviews in the admin panel (SRS 14, ADM-08, REV-04). Admins only. */
-@RequireAdmin()
 @Controller('admin/reviews')
 export class AdminReviewsController {
   constructor(private readonly reviews: AdminReviewsService) {}
 
+  @Permissions(Permission.REVIEW_MODERATE)
   @Patch(':id')
   setVisibility(
     @CurrentAuthUser() admin: AuthUser,

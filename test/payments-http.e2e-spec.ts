@@ -176,15 +176,15 @@ describe('Points routes: payments and packages (e2e)', () => {
       expect(one.body.paidAt).not.toBeNull();
     });
 
-    it("403 for someone else's payment, 404 for a missing or malformed id, 401 without login", async () => {
+    it("404 for an unowned, missing or malformed id, 401 without login", async () => {
       const id = (await buy().expect(201)).body.payment.id as string;
       const other = await signIn(await insertUser(dataSource));
 
-      const forbidden = await http()
+      const unowned = await http()
         .get(`/api/v1/payments/${id}`)
         .set(other)
-        .expect(403);
-      expect(forbidden.body.error.code).toBe('FORBIDDEN');
+        .expect(404);
+      expect(unowned.body.error.code).toBe('NOT_FOUND');
       await http()
         .get(`/api/v1/payments/${MISSING}`)
         .set(memberAuth)

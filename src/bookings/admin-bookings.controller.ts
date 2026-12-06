@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
-import { RequireAdmin } from '../auth/guards/index.js';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import type { Page } from '../common/pagination.js';
 import type {
   AdminBookingDetailsResponse,
@@ -12,11 +13,11 @@ import {
 import { BookingsService } from './bookings.service.js';
 
 /** Bookings in the admin panel (SRS 14, ADM-09): search and view, read-only. Admins only. */
-@RequireAdmin()
 @Controller('admin/bookings')
 export class AdminBookingsController {
   constructor(private readonly bookings: BookingsService) {}
 
+  @Permissions(Permission.BOOKING_READ_ANY)
   @Get()
   list(
     @Query({ schema: adminBookingsSchema }) query: AdminBookingsQuery,
@@ -25,6 +26,7 @@ export class AdminBookingsController {
   }
 
   /** Every booking field, both sides with contacts, the dispute and the history. */
+  @Permissions(Permission.BOOKING_READ_ANY)
   @Get(':id')
   details(@Param('id') id: string): Promise<AdminBookingDetailsResponse> {
     return this.bookings.adminDetails(id);

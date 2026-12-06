@@ -4,6 +4,7 @@ import { ServicesService } from '../services/services.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { BalanceChange } from '../wallet/wallet.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
+import { bookingForParticipant } from './booking-access.js';
 import { BookingEvent } from './booking-event.entity.js';
 import { Booking } from './booking.entity.js';
 import type {
@@ -38,9 +39,15 @@ export class BookingTransitions {
    * The booking, locked for the rest of the caller's transaction, or null.
    * For other modules (disputes) that change a booking through `move`.
    */
-  lock(manager: EntityManager, bookingId: string): Promise<Booking | null> {
+  lock(
+    manager: EntityManager,
+    bookingId: string,
+    participantId?: string,
+  ): Promise<Booking | null> {
     return manager.getRepository(Booking).findOne({
-      where: { id: bookingId },
+      where: participantId === undefined
+        ? { id: bookingId }
+        : bookingForParticipant(bookingId, participantId),
       lock: { mode: 'pessimistic_write' },
     });
   }

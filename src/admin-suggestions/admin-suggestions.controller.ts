@@ -7,8 +7,9 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
-import { RequireAdmin } from '../auth/guards/index.js';
 import {
   adminSuggestionsQuerySchema,
   approveSuggestionSchema,
@@ -22,11 +23,11 @@ import type { Page } from '../common/pagination.js';
 import { AdminSuggestionsService } from './admin-suggestions.service.js';
 
 /** Category suggestions in the admin panel (SRS 14, ADM-03, CAT-05). Admins only. */
-@RequireAdmin()
 @Controller('admin/category-suggestions')
 export class AdminSuggestionsController {
   constructor(private readonly suggestions: AdminSuggestionsService) {}
 
+  @Permissions(Permission.SUGGESTION_READ)
   @Get()
   list(
     @Query({ schema: adminSuggestionsQuerySchema })
@@ -36,6 +37,7 @@ export class AdminSuggestionsController {
   }
 
   @HttpCode(200)
+  @Permissions(Permission.SUGGESTION_APPROVE)
   @Post(':id/approve')
   approve(
     @CurrentAuthUser() admin: AuthUser,
@@ -46,6 +48,7 @@ export class AdminSuggestionsController {
   }
 
   @HttpCode(200)
+  @Permissions(Permission.SUGGESTION_MERGE)
   @Post(':id/merge')
   merge(
     @CurrentAuthUser() admin: AuthUser,
@@ -56,6 +59,7 @@ export class AdminSuggestionsController {
   }
 
   @HttpCode(200)
+  @Permissions(Permission.SUGGESTION_REJECT)
   @Post(':id/reject')
   reject(
     @CurrentAuthUser() admin: AuthUser,

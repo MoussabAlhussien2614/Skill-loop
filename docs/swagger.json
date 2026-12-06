@@ -14726,14 +14726,14 @@
           "notifications.retention_days": {
             "type": "integer",
             "minimum": 1,
-            "example": 90,
-            "description": "Days to keep read notifications before daily cleanup."
+            "description": "Days to keep read notifications before daily cleanup.",
+            "example": 90
           },
           "notifications.max_per_user": {
             "type": "integer",
             "minimum": 1,
-            "example": 200,
-            "description": "Maximum notifications kept per member after daily cleanup."
+            "description": "Maximum notifications kept per member after daily cleanup.",
+            "example": 200
           }
         }
       },
@@ -14932,14 +14932,14 @@
           "notifications.retention_days": {
             "type": "integer",
             "minimum": 1,
-            "example": 90,
-            "description": "Days to keep read notifications before daily cleanup."
+            "description": "Days to keep read notifications before daily cleanup.",
+            "example": 90
           },
           "notifications.max_per_user": {
             "type": "integer",
             "minimum": 1,
-            "example": 200,
-            "description": "Maximum notifications kept per member after daily cleanup."
+            "description": "Maximum notifications kept per member after daily cleanup.",
+            "example": 200
           }
         }
       },

@@ -123,8 +123,8 @@ tags:
     description: "Services, reviews and bookings moderation. SRS 14."
   - name: "System"
     description: "Health check. SRS section 16."
-  - name: Notifications
-    description: In-app notifications and unread state (NOTIF-04..09).
+  - name: "Notifications"
+    description: "In-app notifications and unread state (NOTIF-04..09)."
 security:
   - bearerAuth: []
 paths:
@@ -6973,202 +6973,192 @@ paths:
                     type: "string"
                     enum: ["ok"]
                     example: "ok"
-  /notifications:
+  "/notifications":
     get:
-      tags:
-      - Notifications
-      operationId: listNotifications
-      summary: List my notifications
-      description: Logged-in member. Latest first with stable paging. unreadCount counts all unread notifications
-        independently of the page and filter. Titles and bodies follow Accept-Language. NOTIF-05, NOTIF-06, NOTIF-08.
+      tags: ["Notifications"]
+      operationId: "listNotifications"
+      summary: "List my notifications"
+      description: "Logged-in member. Latest first with stable paging. unreadCount counts all unread notifications independently of the page and filter. Titles and bodies follow Accept-Language. NOTIF-05, NOTIF-06, NOTIF-08."
       parameters:
-      - name: status
-        in: query
-        schema:
-          type: string
-          enum:
-          - all
-          - unread
-          default: all
-      - $ref: '#/components/parameters/page'
-      - $ref: '#/components/parameters/pageSize'
-      - name: Accept-Language
-        in: header
-        description: Arabic by default. English when the first language is English.
-        schema:
-          type: string
-          example: en
+        - name: "status"
+          in: "query"
+          schema:
+            type: "string"
+            enum: ["all", "unread"]
+            default: "all"
+        - "$ref": "#/components/parameters/page"
+        - "$ref": "#/components/parameters/pageSize"
+        - name: "Accept-Language"
+          in: "header"
+          description: "Arabic by default. English when the first language is English."
+          schema:
+            type: "string"
+            example: "en"
       responses:
-        '200':
-          description: Notifications
+        "200":
+          description: "Notifications"
           content:
-            application/json:
+            "application/json":
               schema:
-                $ref: '#/components/schemas/NotificationList'
-        '400':
-          description: 'Invalid input: `VALIDATION_ERROR`'
+                "$ref": "#/components/schemas/NotificationList"
+        "400":
+          description: "Invalid input: `VALIDATION_ERROR`"
           content:
-            application/json:
+            "application/json":
               schema:
-                $ref: '#/components/schemas/Error'
+                "$ref": "#/components/schemas/Error"
               examples:
                 VALIDATION_ERROR:
-                  summary: VALIDATION_ERROR
+                  summary: "VALIDATION_ERROR"
                   value:
                     error:
-                      code: VALIDATION_ERROR
-                      message: Some fields are invalid
+                      code: "VALIDATION_ERROR"
+                      message: "Some fields are invalid"
                       details:
-                      - field: phone
-                        message: Phone number is invalid
-        '401':
-          description: 'Not authenticated: `UNAUTHENTICATED`'
+                        - field: "phone"
+                          message: "Phone number is invalid"
+        "401":
+          description: "Not authenticated: `UNAUTHENTICATED`"
           content:
-            application/json:
+            "application/json":
               schema:
-                $ref: '#/components/schemas/Error'
+                "$ref": "#/components/schemas/Error"
               examples:
                 UNAUTHENTICATED:
-                  summary: UNAUTHENTICATED
+                  summary: "UNAUTHENTICATED"
                   value:
                     error:
-                      code: UNAUTHENTICATED
-                      message: Please log in
-  /notifications/unread-count:
+                      code: "UNAUTHENTICATED"
+                      message: "Please log in"
+  "/notifications/unread-count":
     get:
-      tags:
-      - Notifications
-      operationId: getUnreadNotificationCount
-      summary: Count my unread notifications
-      description: Logged-in member. Poll about every 60 seconds and refresh on window focus. NOTIF-06.
+      tags: ["Notifications"]
+      operationId: "getUnreadNotificationCount"
+      summary: "Count my unread notifications"
+      description: "Logged-in member. Poll about every 60 seconds and refresh on window focus. NOTIF-06."
       responses:
-        '200':
-          description: Unread count
+        "200":
+          description: "Unread count"
           content:
-            application/json:
+            "application/json":
               schema:
-                type: object
+                type: "object"
                 properties:
                   unreadCount:
-                    type: integer
+                    type: "integer"
                     minimum: 0
                 additionalProperties: false
-                required:
-                - unreadCount
-        '401':
-          description: 'Not authenticated: `UNAUTHENTICATED`'
+                required: ["unreadCount"]
+        "401":
+          description: "Not authenticated: `UNAUTHENTICATED`"
           content:
-            application/json:
+            "application/json":
               schema:
-                $ref: '#/components/schemas/Error'
+                "$ref": "#/components/schemas/Error"
               examples:
                 UNAUTHENTICATED:
-                  summary: UNAUTHENTICATED
+                  summary: "UNAUTHENTICATED"
                   value:
                     error:
-                      code: UNAUTHENTICATED
-                      message: Please log in
-  /notifications/{id}/read:
+                      code: "UNAUTHENTICATED"
+                      message: "Please log in"
+  "/notifications/{id}/read":
     post:
-      tags:
-      - Notifications
-      operationId: markNotificationRead
-      summary: Mark one notification as read
-      description: Logged-in owner. Repeated calls preserve the first readAt. Malformed and unknown ids return 404.
-        NOTIF-07.
+      tags: ["Notifications"]
+      operationId: "markNotificationRead"
+      summary: "Mark one notification as read"
+      description: "Logged-in owner. Repeated calls preserve the first readAt. Malformed and unknown ids return 404. NOTIF-07."
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: Accept-Language
-        in: header
-        description: Arabic by default. English when the first language is English.
-        schema:
-          type: string
-          example: en
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "Accept-Language"
+          in: "header"
+          description: "Arabic by default. English when the first language is English."
+          schema:
+            type: "string"
+            example: "en"
       responses:
-        '200':
-          description: Read notification
+        "200":
+          description: "Read notification"
           content:
-            application/json:
+            "application/json":
               schema:
-                $ref: '#/components/schemas/Notification'
-        '403':
-          description: 'Not allowed: `FORBIDDEN`'
+                "$ref": "#/components/schemas/Notification"
+        "403":
+          description: "Not allowed: `FORBIDDEN`"
           content:
-            application/json:
+            "application/json":
               schema:
-                $ref: '#/components/schemas/Error'
+                "$ref": "#/components/schemas/Error"
               examples:
                 FORBIDDEN:
-                  summary: FORBIDDEN
+                  summary: "FORBIDDEN"
                   value:
                     error:
-                      code: FORBIDDEN
-                      message: You are not allowed to do this
-        '404':
-          description: 'Not found: `NOT_FOUND`'
+                      code: "FORBIDDEN"
+                      message: "You are not allowed to do this"
+        "404":
+          description: "Not found: `NOT_FOUND`"
           content:
-            application/json:
+            "application/json":
               schema:
-                $ref: '#/components/schemas/Error'
+                "$ref": "#/components/schemas/Error"
               examples:
                 NOT_FOUND:
-                  summary: NOT_FOUND
+                  summary: "NOT_FOUND"
                   value:
                     error:
-                      code: NOT_FOUND
-                      message: Not found
-        '401':
-          description: 'Not authenticated: `UNAUTHENTICATED`'
+                      code: "NOT_FOUND"
+                      message: "Not found"
+        "401":
+          description: "Not authenticated: `UNAUTHENTICATED`"
           content:
-            application/json:
+            "application/json":
               schema:
-                $ref: '#/components/schemas/Error'
+                "$ref": "#/components/schemas/Error"
               examples:
                 UNAUTHENTICATED:
-                  summary: UNAUTHENTICATED
+                  summary: "UNAUTHENTICATED"
                   value:
                     error:
-                      code: UNAUTHENTICATED
-                      message: Please log in
-  /notifications/read-all:
+                      code: "UNAUTHENTICATED"
+                      message: "Please log in"
+  "/notifications/read-all":
     post:
-      tags:
-      - Notifications
-      operationId: markAllNotificationsRead
-      summary: Mark all my notifications as read
-      description: Logged-in member. Marks all currently unread notifications for the caller. NOTIF-07.
+      tags: ["Notifications"]
+      operationId: "markAllNotificationsRead"
+      summary: "Mark all my notifications as read"
+      description: "Logged-in member. Marks all currently unread notifications for the caller. NOTIF-07."
       responses:
-        '200':
-          description: Number marked as read
+        "200":
+          description: "Number marked as read"
           content:
-            application/json:
+            "application/json":
               schema:
-                type: object
+                type: "object"
                 properties:
                   updated:
-                    type: integer
+                    type: "integer"
                     minimum: 0
                 additionalProperties: false
-                required:
-                - updated
-        '401':
-          description: 'Not authenticated: `UNAUTHENTICATED`'
+                required: ["updated"]
+        "401":
+          description: "Not authenticated: `UNAUTHENTICATED`"
           content:
-            application/json:
+            "application/json":
               schema:
-                $ref: '#/components/schemas/Error'
+                "$ref": "#/components/schemas/Error"
               examples:
                 UNAUTHENTICATED:
-                  summary: UNAUTHENTICATED
+                  summary: "UNAUTHENTICATED"
                   value:
                     error:
-                      code: UNAUTHENTICATED
-                      message: Please log in
+                      code: "UNAUTHENTICATED"
+                      message: "Please log in"
 components:
   securitySchemes:
     bearerAuth:
@@ -9589,15 +9579,15 @@ components:
           minimum: 1
           example: 60
         notifications.retention_days:
-          type: integer
+          type: "integer"
           minimum: 1
+          description: "Days to keep read notifications before daily cleanup."
           example: 90
-          description: Days to keep read notifications before daily cleanup.
         notifications.max_per_user:
-          type: integer
+          type: "integer"
           minimum: 1
+          description: "Maximum notifications kept per member after daily cleanup."
           example: 200
-          description: Maximum notifications kept per member after daily cleanup.
     SettingsUpdate:
       type: "object"
       description: "Send only the keys to change."
@@ -9742,15 +9732,15 @@ components:
           minimum: 1
           example: 60
         notifications.retention_days:
-          type: integer
+          type: "integer"
           minimum: 1
+          description: "Days to keep read notifications before daily cleanup."
           example: 90
-          description: Days to keep read notifications before daily cleanup.
         notifications.max_per_user:
-          type: integer
+          type: "integer"
           minimum: 1
+          description: "Maximum notifications kept per member after daily cleanup."
           example: 200
-          description: Maximum notifications kept per member after daily cleanup.
     VerifyEmailResponse:
       type: "object"
       description: "The verified member plus the welcome points this request gave."
@@ -9773,154 +9763,110 @@ components:
           format: "binary"
           description: "JPG / PNG / WEBP, max 5 MB."
     NotificationTarget:
-      type: object
+      type: "object"
       properties:
         kind:
-          type: string
-          enum:
-          - BOOKING
-          - PAYMENT
-          - WALLET
-          - VERIFICATION
-          - DISPUTE
-          - SERVICES
-          - PROFILE
+          type: "string"
+          enum: ["BOOKING", "PAYMENT", "WALLET", "VERIFICATION", "DISPUTE", "SERVICES", "PROFILE"]
         id:
-          type: string
-          format: uuid
+          type: "string"
+          format: "uuid"
           nullable: true
       additionalProperties: false
-      required:
-      - kind
-      - id
+      required: ["kind", "id"]
     Notification:
-      type: object
+      type: "object"
       properties:
         id:
-          type: string
-          format: uuid
+          type: "string"
+          format: "uuid"
         type:
-          type: string
-          enum:
-          - BOOKING_REQUESTED
-          - BOOKING_ACCEPTED
-          - BOOKING_DECLINED
-          - BOOKING_CANCELLED
-          - BOOKING_DELIVERED
-          - BOOKING_CHANGES_REQUESTED
-          - BOOKING_COMPLETED
-          - BOOKING_EXPIRED
-          - SESSION_REMINDER
-          - DISPUTE_OPENED
-          - DISPUTE_QUEUED
-          - DISPUTE_RESOLVED
-          - POINTS_PURCHASED
-          - PAYMENT_FAILED
-          - FIRST_SERVICE_POINTS
-          - BADGE_APPROVED
-          - BADGE_REJECTED
-          - BADGE_REMOVED
-          - SUGGESTION_ACCEPTED
+          type: "string"
+          enum: ["BOOKING_REQUESTED", "BOOKING_ACCEPTED", "BOOKING_DECLINED", "BOOKING_CANCELLED", "BOOKING_DELIVERED", "BOOKING_CHANGES_REQUESTED", "BOOKING_COMPLETED", "BOOKING_EXPIRED", "SESSION_REMINDER", "DISPUTE_OPENED", "DISPUTE_QUEUED", "DISPUTE_RESOLVED", "POINTS_PURCHASED", "PAYMENT_FAILED", "FIRST_SERVICE_POINTS", "BADGE_APPROVED", "BADGE_REJECTED", "BADGE_REMOVED", "SUGGESTION_ACCEPTED"]
         title:
-          type: string
+          type: "string"
         body:
-          type: string
+          type: "string"
         data:
-          type: object
+          type: "object"
           properties:
             bookingId:
-              type: string
-              format: uuid
+              type: "string"
+              format: "uuid"
             serviceId:
-              type: string
-              format: uuid
+              type: "string"
+              format: "uuid"
             paymentId:
-              type: string
-              format: uuid
+              type: "string"
+              format: "uuid"
             disputeId:
-              type: string
-              format: uuid
+              type: "string"
+              format: "uuid"
             requestId:
-              type: string
-              format: uuid
+              type: "string"
+              format: "uuid"
             categoryId:
-              type: string
-              format: uuid
+              type: "string"
+              format: "uuid"
             serviceTitle:
-              type: string
+              type: "string"
             otherPartyName:
-              type: string
+              type: "string"
             categoryNameAr:
-              type: string
+              type: "string"
             categoryNameEn:
-              type: string
+              type: "string"
             points:
-              type: integer
+              type: "integer"
               minimum: 0
             refundedPoints:
-              type: integer
+              type: "integer"
               minimum: 0
             bonusPoints:
-              type: integer
+              type: "integer"
               minimum: 0
             autoCompleteAt:
-              type: string
-              format: date-time
+              type: "string"
+              format: "date-time"
             scheduledAt:
-              type: string
-              format: date-time
+              type: "string"
+              format: "date-time"
             canRequestAt:
-              type: string
-              format: date-time
+              type: "string"
+              format: "date-time"
               nullable: true
             role:
-              type: string
-              enum:
-              - PROVIDER
-              - RECEIVER
+              type: "string"
+              enum: ["PROVIDER", "RECEIVER"]
             decision:
-              type: string
-              enum:
-              - APPROVED
-              - MERGED
+              type: "string"
+              enum: ["APPROVED", "MERGED"]
             reason:
-              type: string
-              enum:
-              - SUSPENSION
+              type: "string"
+              enum: ["SUSPENSION"]
           additionalProperties: false
         target:
-          $ref: '#/components/schemas/NotificationTarget'
+          "$ref": "#/components/schemas/NotificationTarget"
         readAt:
-          type: string
-          format: date-time
+          type: "string"
+          format: "date-time"
           nullable: true
         createdAt:
-          type: string
-          format: date-time
+          type: "string"
+          format: "date-time"
       additionalProperties: false
-      required:
-      - id
-      - type
-      - title
-      - body
-      - data
-      - target
-      - readAt
-      - createdAt
+      required: ["id", "type", "title", "body", "data", "target", "readAt", "createdAt"]
     NotificationList:
-      type: object
+      type: "object"
       properties:
         data:
-          type: array
+          type: "array"
           items:
-            $ref: '#/components/schemas/Notification'
+            "$ref": "#/components/schemas/Notification"
         meta:
-          $ref: '#/components/schemas/PageMeta'
+          "$ref": "#/components/schemas/PageMeta"
         unreadCount:
-          type: integer
+          type: "integer"
           minimum: 0
       additionalProperties: false
-      required:
-      - data
-      - meta
-      - unreadCount
+      required: ["data", "meta", "unreadCount"]

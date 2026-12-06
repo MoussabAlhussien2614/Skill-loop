@@ -1,11 +1,16 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import { AdminDashboardService } from '../src/admin-dashboard/admin-dashboard.service.js';
 import { Booking } from '../src/bookings/booking.entity.js';
 import type { BookingStatus } from '../src/bookings/bookings.constants.js';
 import { Category } from '../src/categories/category.entity.js';
 import { Service } from '../src/services/service.entity.js';
 import type { User } from '../src/users/user.entity.js';
+import {
+  WalletService,
+  type BalanceChange,
+} from '../src/wallet/wallet.service.js';
 import { signIn, type Auth } from './helpers/admin.js';
 import { createAuthTestApp } from './helpers/auth.js';
 import { MemoryMailTransport } from './helpers/memory-mail.js';
@@ -15,6 +20,9 @@ const LANGUAGES = '5e0c7a10-0000-4000-8000-000000000001';
 const MUSIC = '5e0c7a10-0000-4000-8000-000000000005';
 const STARTER = '7a1e5c00-0000-4000-8000-000000000001';
 const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = new Date('2030-02-02T12:34:56.789Z');
+const daysAgo = (days: number, offset = 0) =>
+  new Date(NOW.getTime() - days * DAY_MS + offset);
 
 const ZERO_STATUSES = {
   PENDING: 0,
@@ -103,6 +111,30 @@ describe('Admin dashboard (e2e, ADM-01)', () => {
       [userId, type, amount, createdAt],
     );
 
+  const addEvent = (
+    bookingId: string,
+    action: string,
+    from: BookingStatus | null,
+    to: BookingStatus,
+    at: Date,
+  ) =>
+    dataSource.query(
+      `INSERT INTO booking_events (booking_id, action, from_status, to_status, actor_role, created_at)
+     VALUES ($1, $2, $3, $4, 'SYSTEM', $5)`,
+      [bookingId, action, from, to, at],
+    );
+
+  const addWalletMovement = async (change: BalanceChange, at: Date) => {
+    const wallet = app.get(WalletService);
+    const transaction = await dataSource.transaction((manager) =>
+      wallet.apply(manager, change),
+    );
+    await dataSource.query(
+      'UPDATE wallet_transactions SET created_at = $2 WHERE id = $1',
+      [transaction.id, at],
+    );
+  };
+
   const addPayment = (
     userId: string,
     status: string,
@@ -121,6 +153,8 @@ describe('Admin dashboard (e2e, ADM-01)', () => {
   const dashboard = async () =>
     (await http().get('/api/v1/admin/dashboard').set(adminAuth).expect(200))
       .body as Record<string, unknown>;
+
+  const dashboardAt = () => app.get(AdminDashboardService).get(NOW);
 
   beforeAll(async () => {
     app = await createAuthTestApp(new MemoryMailTransport());
@@ -144,7 +178,8 @@ describe('Admin dashboard (e2e, ADM-01)', () => {
   });
 
   it('an empty platform: zeros everywhere, all 8 statuses, no division by zero', async () => {
-    expect(await dashboard()).toEqual({
+    const response = await dashboard();
+    expect(response).toMatchObject({
       members: { total: 0, verified: 0, suspended: 0 },
       activeServices: 0,
       bookingsByStatus: ZERO_STATUSES,
@@ -157,6 +192,27 @@ describe('Admin dashboard (e2e, ADM-01)', () => {
       pointsInCirculation: 0,
       activeMembers30d: 0,
       pointsPerActiveMember: 0,
+      completionRate: 0,
+      newBookings7d: 0,
+    });
+    expect(Object.keys(response.trends as object).sort()).toEqual([
+      'activeMembers30d',
+      'completionRate',
+      'newBookings7d',
+      'openDisputes',
+      'pointsInCirculation',
+      'pointsPerActiveMember',
+    ]);
+    const fixed = await dashboardAt();
+    expect(fixed.trends.completionRate).toEqual({
+      changePercent: 0,
+      sentiment: 'neutral',
+      points: Array.from({ length: 30 }, (_, index) => ({
+        date: daysAgo(29 - index)
+          .toISOString()
+          .slice(0, 10),
+        value: 0,
+      })),
     });
   });
 
@@ -240,7 +296,7 @@ describe('Admin dashboard (e2e, ADM-01)', () => {
     await addPayment(samer.id, 'FAILED', 600, 5000, null);
     await addPayment(lina.id, 'PENDING', 220, 2000, null);
 
-    expect(await dashboard()).toEqual({
+    expect(await dashboard()).toMatchObject({
       members: { total: 5, verified: 3, suspended: 1 },
       activeServices: 1,
       bookingsByStatus: {
@@ -259,7 +315,212 @@ describe('Admin dashboard (e2e, ADM-01)', () => {
       pointsInCirculation: 657, // 300 + 200 + 100 + 50 + the admin's 7
       activeMembers30d: 3,
       pointsPerActiveMember: 219, // 657 / 3
+      completionRate: 50,
+      newBookings7d: 3,
     });
+  });
+
+  it('uses the rolling seven-day boundaries and deduplicates members across both sides', async () => {
+    const first = await insertUser(dataSource);
+    const second = await insertUser(dataSource);
+    const third = await insertUser(dataSource);
+    const firstService = await addService(first.id);
+    const secondService = await addService(second.id);
+    await addBooking(second, firstService, 'DECLINED', daysAgo(32));
+    await addBooking(second, firstService, 'DECLINED', daysAgo(7, -1));
+    await addBooking(first, secondService, 'CANCELLED', daysAgo(7));
+    await addBooking(third, firstService, 'DECLINED', daysAgo(1));
+    await addBooking(second, firstService, 'COMPLETED', NOW);
+    await addBooking(second, firstService, 'COMPLETED', daysAgo(0, 1));
+
+    const response = await dashboardAt();
+    expect(response.newBookings7d).toBe(3);
+    expect(response.activeMembers30d).toBe(3);
+    expect(response.trends.activeMembers30d).toMatchObject({
+      changePercent: 50,
+      sentiment: 'good',
+    });
+    expect(response.trends.newBookings7d).toMatchObject({
+      changePercent: 200,
+      sentiment: 'good',
+    });
+    expect(response.trends.newBookings7d?.points.at(0)).toEqual({
+      date: '2030-01-04',
+      value: 1,
+    });
+    expect(response.trends.newBookings7d?.points.at(-2)).toEqual({
+      date: '2030-02-01',
+      value: 3,
+    });
+    expect(response.trends.newBookings7d?.points.at(-1)).toEqual({
+      date: '2030-02-02',
+      value: 3,
+    });
+  });
+
+  it('computes completion from the latest event at each UTC cutoff and omits broken history', async () => {
+    const provider = await insertUser(dataSource);
+    const receiver = await insertUser(dataSource);
+    const service = await addService(provider.id);
+    const created = async (status: BookingStatus, age: number) => {
+      const id = await addBooking(receiver, service, status, daysAgo(age));
+      await addEvent(id, 'CREATED', null, 'PENDING', daysAgo(age));
+      return id;
+    };
+    const old = await created('COMPLETED', 38);
+    await addEvent(old, 'ACCEPTED', 'PENDING', 'ACCEPTED', daysAgo(37));
+    await addEvent(old, 'COMPLETED', 'ACCEPTED', 'COMPLETED', daysAgo(36));
+    const completed = await created('COMPLETED', 10);
+    await addEvent(completed, 'ACCEPTED', 'PENDING', 'ACCEPTED', daysAgo(9));
+    await addEvent(completed, 'COMPLETED', 'ACCEPTED', 'COMPLETED', daysAgo(8));
+    const cancelled = await created('CANCELLED', 10);
+    await addEvent(
+      cancelled,
+      'CANCELLED',
+      'PENDING',
+      'CANCELLED',
+      new Date('2030-01-28T00:00:00.000Z'),
+    );
+    const declined = await created('DECLINED', 10);
+    await addEvent(declined, 'DECLINED', 'PENDING', 'DECLINED', daysAgo(6));
+    const resolved = await created('RESOLVED', 5);
+    await addEvent(resolved, 'ACCEPTED', 'PENDING', 'ACCEPTED', daysAgo(4));
+    await addEvent(resolved, 'DISPUTED', 'ACCEPTED', 'DISPUTED', daysAgo(3));
+    await addEvent(resolved, 'RESOLVED', 'DISPUTED', 'RESOLVED', daysAgo(1));
+
+    const response = await dashboardAt();
+    expect(response.completionRate).toBe(50);
+    const trend = response.trends.completionRate;
+    expect(trend).toMatchObject({ changePercent: -50, sentiment: 'bad' });
+    expect(trend?.points).toContainEqual({ date: '2030-01-27', value: 100 });
+    expect(trend?.points).toContainEqual({ date: '2030-01-28', value: 67 });
+    expect(trend?.points.at(-1)).toEqual({ date: '2030-02-02', value: 50 });
+
+    await dataSource.query(
+      `DELETE FROM booking_events WHERE booking_id = $1 AND action = 'ACCEPTED'`,
+      [resolved],
+    );
+    const incomplete = await dashboardAt();
+    expect(incomplete.completionRate).toBe(50);
+    expect(incomplete.trends).not.toHaveProperty('completionRate');
+  });
+
+  it('counts disputes only between opening and resolution and treats a decrease as good', async () => {
+    const provider = await insertUser(dataSource);
+    const receiver = await insertUser(dataSource);
+    const service = await addService(provider.id);
+    const first = await addBooking(receiver, service, 'RESOLVED', daysAgo(38));
+    const second = await addBooking(receiver, service, 'RESOLVED', daysAgo(11));
+    await dataSource.query(
+      `INSERT INTO disputes (booking_id, opened_by, reason, description, status,
+         decision, receiver_percent, resolved_by, created_at, resolved_at)
+       VALUES ($1, $3, 'POOR_QUALITY', 'First dispute', 'RESOLVED', 'SPLIT', 50, $4, $5, $6),
+              ($2, $3, 'POOR_QUALITY', 'Second dispute', 'RESOLVED', 'SPLIT', 50, $4, $7, $8)`,
+      [
+        first,
+        second,
+        receiver.id,
+        admin.id,
+        daysAgo(35),
+        daysAgo(2),
+        daysAgo(10),
+        daysAgo(4),
+      ],
+    );
+    const response = await dashboardAt();
+    expect(response.openDisputes).toBe(0);
+    const trend = response.trends.openDisputes;
+    expect(trend).toMatchObject({ changePercent: -100, sentiment: 'good' });
+    expect(trend?.points).toContainEqual({ date: '2030-01-22', value: 1 });
+    expect(trend?.points).toContainEqual({ date: '2030-01-23', value: 2 });
+    expect(trend?.points).toContainEqual({ date: '2030-01-29', value: 1 });
+    expect(trend?.points).toContainEqual({ date: '2030-01-31', value: 0 });
+  });
+
+  it('omits a trend with a zero baseline and a positive current value', async () => {
+    const receiver = await insertUser(dataSource);
+    const provider = await insertUser(dataSource);
+    await addBooking(
+      receiver,
+      await addService(provider.id),
+      'PENDING',
+      daysAgo(1),
+    );
+    const response = await dashboardAt();
+    expect(response.newBookings7d).toBe(1);
+    expect(response.activeMembers30d).toBe(2);
+    expect(response.trends).not.toHaveProperty('newBookings7d');
+    expect(response.trends).not.toHaveProperty('activeMembers30d');
+  });
+
+  it('rebuilds circulation from a reconciled ledger and keeps holds neutral', async () => {
+    const receiver = await insertUser(dataSource);
+    const provider = await insertUser(dataSource);
+    const service = await addService(provider.id);
+    await addBooking(receiver, service, 'DECLINED', daysAgo(36));
+    const bookingId = await addBooking(
+      receiver,
+      service,
+      'PENDING',
+      daysAgo(5),
+    );
+    await addWalletMovement(
+      { userId: receiver.id, type: 'ADMIN_ADJUSTMENT', availableChange: 100 },
+      daysAgo(35),
+    );
+    await addWalletMovement(
+      {
+        userId: receiver.id,
+        bookingId,
+        type: 'BOOKING_HOLD',
+        availableChange: -50,
+        heldChange: 50,
+      },
+      daysAgo(5),
+    );
+    await addWalletMovement(
+      { userId: receiver.id, type: 'ADMIN_ADJUSTMENT', availableChange: 20 },
+      daysAgo(1),
+    );
+
+    const response = await dashboardAt();
+    expect(response.pointsInCirculation).toBe(120);
+    expect(response.pointsPerActiveMember).toBe(60);
+    expect(response.trends.pointsInCirculation).toMatchObject({
+      changePercent: 20,
+      sentiment: 'neutral',
+    });
+    expect(response.trends.pointsInCirculation?.points).toEqual(
+      expect.arrayContaining([
+        { date: '2030-01-27', value: 100 },
+        { date: '2030-01-28', value: 100 },
+      ]),
+    );
+    expect(response.trends.pointsPerActiveMember).toMatchObject({
+      changePercent: 20,
+      sentiment: 'neutral',
+    });
+    expect(response.trends.pointsPerActiveMember?.points).toEqual(
+      expect.arrayContaining([
+        { date: '2030-01-27', value: 0 },
+        { date: '2030-01-28', value: 50 },
+      ]),
+    );
+
+    // The total still matches the ledger, but neither account reconciles.
+    await dataSource.query(
+      'UPDATE users SET points_available = points_available - 10 WHERE id = $1',
+      [receiver.id],
+    );
+    await dataSource.query(
+      'UPDATE users SET points_available = 10 WHERE id = $1',
+      [provider.id],
+    );
+    const incomplete = await dashboardAt();
+    expect(incomplete.pointsInCirculation).toBe(120);
+    expect(incomplete.pointsPerActiveMember).toBe(60);
+    expect(incomplete.trends).not.toHaveProperty('pointsInCirculation');
+    expect(incomplete.trends).not.toHaveProperty('pointsPerActiveMember');
   });
 
   it('members get 403', async () => {

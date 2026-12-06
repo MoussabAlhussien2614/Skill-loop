@@ -122,8 +122,9 @@ describe('Notifications', () => {
         { userId: other.id, type: 'BADGE_APPROVED', data: {} },
       ]),
     );
-    await http().post(`${base}/${foreign.id}/read`).set(headers).expect(403);
-    await http().post(`${base}/${randomUUID()}/read`).set(headers).expect(404);
+    const unowned = await http().post(`${base}/${foreign.id}/read`).set(headers).expect(404);
+    const missing = await http().post(`${base}/${randomUUID()}/read`).set(headers).expect(404);
+    expect(unowned.body).toEqual(missing.body);
     await http().post(`${base}/not-a-uuid/read`).set(headers).expect(404);
     const reads = await Promise.all([
       http().post(`${base}/${one.id}/read`).set(headers).expect(200),

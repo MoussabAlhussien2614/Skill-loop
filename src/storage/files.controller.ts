@@ -9,7 +9,7 @@ import {
   Res,
   StreamableFile,
 } from '@nestjs/common';
-import { Public } from '@nestjs/authentication';
+import { Public } from '../auth/authorization.decorators.js';
 import type { Response } from 'express';
 import { AppException } from '../common/app.exception.js';
 import { LocalStorageService } from './local-storage.service.js';

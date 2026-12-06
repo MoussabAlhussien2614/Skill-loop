@@ -142,7 +142,7 @@ describe('Bookings and wallet routes (e2e)', () => {
   });
 
   describe('GET /bookings/{id}', () => {
-    it('200 for a side, 403 FORBIDDEN for anyone else, 404 for an unknown id', async () => {
+    it('200 for a side, 404 for strangers and unknown ids', async () => {
       const id = await createBooking();
       const stranger = await signIn(await insertUser(dataSource));
 
@@ -151,7 +151,7 @@ describe('Bookings and wallet routes (e2e)', () => {
         allowedActions: ['ACCEPT', 'DECLINE'],
         events: [{ action: 'CREATED' }],
       });
-      expect((await http().get(`/api/v1/bookings/${id}`).set(stranger).expect(403)).body.error.code).toBe('FORBIDDEN');
+      expect((await http().get(`/api/v1/bookings/${id}`).set(stranger).expect(404)).body.error.code).toBe('NOT_FOUND');
       expect((await http().get(`/api/v1/bookings/${MISSING}`).set(providerAuth).expect(404)).body.error.code).toBe('NOT_FOUND');
     });
   });

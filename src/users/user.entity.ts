@@ -6,6 +6,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { DEFAULT_ROLE, type UserRole } from '../auth/permissions.js';
 
 const decimalToNumber = {
   to: (value: number) => value,
@@ -63,8 +64,8 @@ export class User {
   @Column({ type: 'varchar', length: 2, default: 'ar' })
   language!: 'ar' | 'en';
 
-  @Column({ type: 'varchar', length: 10, default: 'USER' })
-  role!: 'USER' | 'ADMIN';
+  @Column({ type: 'varchar', length: 10, default: DEFAULT_ROLE })
+  role!: UserRole;
 
   @Column({ type: 'varchar', length: 10, default: 'ACTIVE' })
   status!: 'ACTIVE' | 'SUSPENDED';

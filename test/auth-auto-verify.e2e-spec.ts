@@ -6,6 +6,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { configureApp } from '../src/app.setup.js';
 import { AuthModule } from '../src/auth/auth.module.js';
+import { AUTH_GUARD_PROVIDERS } from '../src/auth/guards/index.js';
 import { envSchema } from '../src/config/env.validation.js';
 import { MailTransport } from '../src/mail/mail.transport.js';
 import { MemoryMailTransport } from './helpers/memory-mail.js';
@@ -52,6 +53,7 @@ describe('AUTO_VERIFY_EMAIL (e2e, temporary demo setting)', () => {
         testDatabaseModule(),
         AuthModule,
       ],
+      providers: AUTH_GUARD_PROVIDERS,
     })
       .overrideProvider(MailTransport)
       .useValue(mail)

@@ -325,13 +325,13 @@ describe('Bookings (real database)', () => {
       await expectRecipients('BOOKING_DECLINED', id, 'Your booking was declined');
     });
 
-    it('only the provider answers; strangers get 403, unknown ids 404', async () => {
+    it('only the provider answers; strangers and unknown ids get 404', async () => {
       const id = await bookingIn('PENDING');
       const stranger = await insertUser(dataSource);
 
       expect((await appError(() => bookings.accept(samer.id, id))).body.code).toBe('INVALID_STATE_TRANSITION');
-      expect((await appError(() => bookings.accept(stranger.id, id))).status).toBe(403);
-      expect((await appError(() => bookings.get(stranger.id, id))).status).toBe(403);
+      expect((await appError(() => bookings.accept(stranger.id, id))).status).toBe(404);
+      expect((await appError(() => bookings.get(stranger.id, id))).status).toBe(404);
       expect((await appError(() => bookings.accept(reem.id, '00000000-0000-4000-8000-000000000000'))).status).toBe(404);
       expect((await appError(() => bookings.get(reem.id, 'not-a-uuid'))).status).toBe(404);
     });

@@ -1,5 +1,4 @@
 import type { ExecutionContext } from '@nestjs/common';
-import { AdminGuard } from './admin.guard.js';
 import { VerifiedGuard } from './verified.guard.js';
 
 const contextFor = (user: object | undefined) =>
@@ -26,15 +25,5 @@ describe('VerifiedGuard', () => {
   });
   it('then asks for the phone', () => {
     expect(codeOf(() => guard.canActivate(contextFor({ ...member, phone: null })))).toBe('PHONE_REQUIRED');
-  });
-});
-
-describe('AdminGuard', () => {
-  const guard = new AdminGuard();
-  it('lets an admin in', () => {
-    expect(guard.canActivate(contextFor({ ...member, role: 'ADMIN' }))).toBe(true);
-  });
-  it('refuses a normal member', () => {
-    expect(codeOf(() => guard.canActivate(contextFor(member)))).toBe('FORBIDDEN');
   });
 });

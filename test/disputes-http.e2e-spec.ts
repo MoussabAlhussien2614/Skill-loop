@@ -257,14 +257,14 @@ describe('Disputes routes (e2e)', () => {
       expect(again.body.error.code).toBe('ALREADY_EXISTS');
     });
 
-    it('403 for a stranger, 404 for an unknown id, 403 when the receiver tries to respond', async () => {
+    it('404 for strangers and unknown ids, 403 when the receiver tries to respond', async () => {
       const bookingId = await deliveredBooking();
       const { id } = (await openDispute(bookingId).expect(201)).body as {
         id: string;
       };
       const stranger = await signIn(await insertUser(dataSource));
 
-      await http().get(`/api/v1/disputes/${id}`).set(stranger).expect(403);
+      await http().get(`/api/v1/disputes/${id}`).set(stranger).expect(404);
       await http()
         .get(`/api/v1/disputes/${MISSING}`)
         .set(receiverAuth)

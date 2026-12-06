@@ -1,5 +1,7 @@
 import { Body, Controller, Headers, HttpCode, Ip, Post } from '@nestjs/common';
-import { CurrentUser, Public } from '@nestjs/authentication';
+import { Permissions, Public } from './authorization.decorators.js';
+import { Permission } from './permissions.js';
+import { CurrentUser } from '@nestjs/authentication';
 import { resolveLanguage } from '../common/language.js';
 import { User } from '../users/user.entity.js';
 import * as authSchemas from './auth.schemas.js';
@@ -27,6 +29,7 @@ export class AuthController {
     return this.auth.verifyEmail(body.token);
   }
 
+  @Permissions(Permission.RESEND_VERIFICATION)
   @Post('resend-verification')
   @HttpCode(204)
   resendVerification(@CurrentUser() user: User): Promise<void> {
@@ -54,6 +57,7 @@ export class AuthController {
     return this.auth.refresh(body.refreshToken, userAgent ?? null);
   }
 
+  @Permissions(Permission.LOGOUT)
   @Post('logout')
   @HttpCode(204)
   logout(

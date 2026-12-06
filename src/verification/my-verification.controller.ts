@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
 import type {
   MyVerificationResponse,
@@ -19,11 +21,13 @@ import { VerificationService } from './verification.service.js';
 export class MyVerificationController {
   constructor(private readonly verification: VerificationService) {}
 
+  @Permissions(Permission.VERIFICATION_READ)
   @Get()
   get(@CurrentAuthUser() user: AuthUser): Promise<MyVerificationResponse> {
     return this.verification.getMineFor(user.id);
   }
 
+  @Permissions(Permission.VERIFICATION_CREATE)
   @Post()
   request(
     @CurrentAuthUser() user: AuthUser,

@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import { Public } from '@nestjs/authentication';
+import { Public } from '../auth/authorization.decorators.js';
 
 /**
  * GET /api/v1/health: "the process is up and answering". Public and with no

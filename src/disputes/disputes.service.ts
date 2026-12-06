@@ -44,7 +44,7 @@ export class DisputesService {
     const images = await this.evidence.check(files);
 
     // Friendly answers before any file is written; repeated on the locked row below.
-    const booking = await this.bookings.findWithSides(bookingId);
+    const booking = await this.bookings.findWithSides(bookingId, userId);
     if (!booking) throw notFound();
     if (roleOf(booking, userId) !== 'RECEIVER') throw forbidden();
     await this.assertNoDispute(bookingId);
@@ -54,8 +54,9 @@ export class DisputesService {
     let disputeId: string;
     try {
       disputeId = await this.dataSource.transaction(async (manager) => {
-        const locked = await this.transitions.lock(manager, bookingId);
+        const locked = await this.transitions.lock(manager, bookingId, userId);
         if (!locked) throw notFound();
+        if (roleOf(locked, userId) !== 'RECEIVER') throw forbidden();
         if (await manager.getRepository(Dispute).existsBy({ bookingId })) {
           throw disputeExists();
         }
@@ -111,11 +112,9 @@ export class DisputesService {
     return this.get(userId, disputeId);
   }
 
-  /** GET /disputes/{id}: either side of the booking (403 otherwise). */
+  /** GET /disputes/{id}: either side of the booking. */
   async get(userId: string, disputeId: string): Promise<DisputeResponse> {
-    const dispute = await this.find(disputeId);
-    const booking = await this.bookings.findWithSides(dispute.bookingId);
-    if (!booking || !roleOf(booking, userId)) throw forbidden();
+    const dispute = await this.findForParticipant(disputeId, userId);
     return toDispute(dispute, (keys) => this.evidence.links(keys));
   }
 
@@ -128,23 +127,22 @@ export class DisputesService {
   ): Promise<DisputeResponse> {
     const images = await this.evidence.check(files);
 
-    const dispute = await this.find(disputeId);
-    const booking = await this.bookings.findWithSides(dispute.bookingId);
-    if (!booking || roleOf(booking, userId) !== 'PROVIDER') throw forbidden();
+    const dispute = await this.findForParticipant(disputeId, userId);
+    if (dispute.booking?.providerId !== userId) throw forbidden();
     assertCanRespond(dispute);
 
     const keys = await this.evidence.save(images);
     try {
       await this.dataSource.transaction(async (manager) => {
         const locked = await manager.getRepository(Dispute).findOne({
-          where: { id: disputeId },
+          where: { id: disputeId, bookingId: dispute.bookingId },
           lock: { mode: 'pessimistic_write' },
         });
         if (!locked) throw notFound();
         assertCanRespond(locked);
         await manager.update(
           Dispute,
-          { id: disputeId },
+          { id: disputeId, bookingId: dispute.bookingId },
           {
             providerResponse: input.response,
             providerImages: keys,
@@ -159,11 +157,17 @@ export class DisputesService {
     return this.get(userId, disputeId);
   }
 
-  private async find(disputeId: string): Promise<Dispute> {
+  private async findForParticipant(disputeId: string, userId: string): Promise<Dispute> {
     if (!z.uuid().safeParse(disputeId).success) throw notFound();
     const dispute = await this.dataSource
       .getRepository(Dispute)
-      .findOneBy({ id: disputeId });
+      .findOne({
+        where: [
+          { id: disputeId, booking: { receiverId: userId } },
+          { id: disputeId, booking: { providerId: userId } },
+        ],
+        relations: { booking: true },
+      });
     if (!dispute) throw notFound();
     return dispute;
   }

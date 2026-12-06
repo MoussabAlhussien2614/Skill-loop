@@ -7,7 +7,8 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { Public } from '@nestjs/authentication';
+import { Permissions, Public } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { z } from 'zod';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
 import { RequireVerified } from '../auth/guards/index.js';
@@ -41,6 +42,7 @@ export class ServicesController {
 
   /** Verified member (SRV-01). 201 with the gift points this request gave. */
   @RequireVerified()
+  @Permissions(Permission.SERVICE_CREATE)
   @Post()
   create(
     @CurrentAuthUser() user: AuthUser,
@@ -67,6 +69,7 @@ export class ServicesController {
 
   /** Owner, verified (SRV-04). */
   @RequireVerified()
+  @Permissions(Permission.SERVICE_UPDATE)
   @Patch(':id')
   update(
     @CurrentAuthUser() user: AuthUser,
@@ -77,6 +80,7 @@ export class ServicesController {
   }
 
   /** Owner (SRV-06). */
+  @Permissions(Permission.SERVICE_CHANGE_STATUS)
   @Patch(':id/status')
   changeStatus(
     @CurrentAuthUser() user: AuthUser,

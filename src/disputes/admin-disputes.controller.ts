@@ -7,8 +7,9 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
-import { RequireAdmin } from '../auth/guards/index.js';
 import type { Page } from '../common/pagination.js';
 import { AdminDisputesService } from './admin-disputes.service.js';
 import type { AdminDisputeResponse } from './disputes.responses.js';
@@ -20,11 +21,11 @@ import {
 } from './disputes.schemas.js';
 
 /** Disputes in the admin panel (SRS 14.2, ADM-04). Admins only. */
-@RequireAdmin()
 @Controller('admin/disputes')
 export class AdminDisputesController {
   constructor(private readonly disputes: AdminDisputesService) {}
 
+  @Permissions(Permission.DISPUTE_READ_ANY)
   @Get()
   list(
     @Query({ schema: adminDisputesQuerySchema }) query: AdminDisputesQuery,
@@ -32,12 +33,14 @@ export class AdminDisputesController {
     return this.disputes.list(query);
   }
 
+  @Permissions(Permission.DISPUTE_READ_ANY)
   @Get(':id')
   get(@Param('id') id: string): Promise<AdminDisputeResponse> {
     return this.disputes.get(id);
   }
 
   @HttpCode(200)
+  @Permissions(Permission.DISPUTE_RESOLVE)
   @Post(':id/resolve')
   resolve(
     @CurrentAuthUser() admin: AuthUser,

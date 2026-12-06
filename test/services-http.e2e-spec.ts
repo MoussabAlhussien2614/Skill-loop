@@ -206,16 +206,16 @@ describe('Services routes (e2e)', () => {
       });
     });
 
-    it('403 FORBIDDEN for another member, 400 for a type change, 409 once archived', async () => {
+    it('404 for another member, 400 for a type change, 409 once archived', async () => {
       const { id } = await createService();
       const stranger = await signIn(await insertUser(dataSource));
 
-      const forbidden = await http()
+      const unowned = await http()
         .patch(`/api/v1/services/${id}`)
         .set(stranger)
         .send({ title: 'Not my service' })
-        .expect(403);
-      expect(forbidden.body.error.code).toBe('FORBIDDEN');
+        .expect(404);
+      expect(unowned.body.error.code).toBe('NOT_FOUND');
 
       const typeChange = await http()
         .patch(`/api/v1/services/${id}`)

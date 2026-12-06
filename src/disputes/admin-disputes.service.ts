@@ -28,7 +28,7 @@ const HOUR_MS = 60 * 60 * 1000;
 type DisputeWithResolver = Dispute & { resolver?: User | null };
 
 /**
- * The admin side of disputes (ADM-04, DISP-05..08), behind @RequireAdmin()
+ * The admin side of disputes (ADM-04, DISP-05..08), behind admin permissions.
  * on /admin/disputes. The admin view includes both members' contacts, the
  * booking and its history; the members' view (DisputesService) never does.
  */

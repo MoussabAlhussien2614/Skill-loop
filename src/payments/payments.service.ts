@@ -224,7 +224,7 @@ export class PaymentsService {
     const [rows, total] = await this.payments.findAndCount({
       where,
       relations: { package: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
       ...skipTake(query),
     });
     return pageOf(rows.map(toPaymentResponse), total, query);
@@ -322,7 +322,7 @@ export class PaymentsService {
     const [rows, total] = await this.payments.findAndCount({
       where,
       relations: { package: true, user: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
       ...skipTake(query),
     });
     return pageOf(rows.map(toAdminPaymentResponse), total, query);

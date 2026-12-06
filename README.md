@@ -17,11 +17,11 @@ Backend of a skill-exchange platform. Members offer skills as services (a live s
 | 1 | [Project overview](docs/PROJECT_OVERVIEW.md) | Goal, main features, architecture, components, database, technology |
 | 2 | [System design](docs/system-design.svg) | Components of the system and how they communicate |
 | 3 | [swagger.json](docs/swagger.json) | OpenAPI 3.0 documentation of the API (also served at `/api/docs` outside production) |
-| 4 | [Database design (ERD)](docs/database/erd.svg) | All 19 tables, columns and foreign keys, drawn from the migrated schema |
-| 5 | [Testing](docs/testing/README.md) | Test types and scope, latest results (704 tests passing); the tests are in [`test/`](test) and `src/**/*.spec.ts` |
+| 4 | [Database design (ERD)](docs/database/erd.svg) | All 20 application tables, columns and foreign keys, drawn from the migrated schema |
+| 5 | [Testing](docs/testing/README.md) | Test types, scope and latest results. Tests are in [`test/`](test) and `src/**/*.spec.ts` |
 | 6 | [CI/CD](docs/CI-CD.md) | The CI checks, the Docker build, image publishing and the release steps |
 | 7 | [Performance optimization](docs/PERFORMANCE.md) | Performance work that is in the code, and what is not done yet |
-| 8 | [Roles and permissions](docs/roles-permissions.md) ([diagram](docs/roles-permissions.svg)) | USER/ADMIN roles, guards, ownership checks; planned RBAC |
+| 8 | [Roles and permissions](docs/roles-permissions.md) ([diagram](docs/roles-permissions.svg)) | USER/ADMIN grants, global guards and service-level ownership |
 | 9 | [AI tools](docs/AI_TOOLS.md) | AI tools used during development and how their output was checked |
 
 Source code: [`src/`](src) (one folder per module), tests: [`test/`](test), pipelines: [`.github/workflows/`](.github/workflows).
@@ -58,7 +58,7 @@ npm run migration:run
 npm run start:dev
 ```
 
-Check it works: `GET http://localhost:3000/api/v1` answers `Hello World!`.
+Check liveness at `GET http://localhost:3000/api/v1/health` and database readiness at `GET http://localhost:3000/api/v1/health/ready`. Each returns `{"status":"ok"}` when its check passes.
 
 If you already have PostgreSQL installed locally on port 5432, either stop it or start only Mailpit (`docker compose up -d mailpit`) and put your own connection string in `DATABASE_URL`.
 
@@ -79,7 +79,7 @@ Variables are validated at startup (`src/config/env.validation.ts`). A missing o
 | `TRUST_PROXY_HOPS` | `0` | Number of reverse proxies in front of the API. See [section 9.4](#94-reverse-proxy-and-client-ips). |
 | `REGISTER_LIMIT_PER_HOUR` | `10` | Registrations allowed per IP per hour. The e2e tests set it to 1000. |
 | `MAIL_FROM` | `Mahara bi Mahara <no-reply@localhost>` | |
-| `MAIL_HOST` | empty | Empty = emails are only printed in the console. In development use `localhost` with Mailpit. |
+| `MAIL_HOST` | empty | Blank logs messages in development and disables outgoing mail in production. For local SMTP use Mailpit. |
 | `MAIL_PORT` | `1025` | |
 | `MAIL_USER`, `MAIL_PASSWORD` | empty | Leave empty for Mailpit. |
 | `MAIL_TIME_ZONE` | `UTC` | IANA zone for dates written inside emails (for example `Asia/Amman`). The API itself always uses UTC. |
@@ -298,18 +298,17 @@ Conventions:
 ```
 `details` appears only for validation errors (`VALIDATION_ERROR`). Messages are English for now; the `code` is the stable part.
 
-**Authentication is on by default.** A global guard protects every route, so a new endpoint needs login without you doing anything. To open a route, add `@Public()` from `@nestjs/authentication`. **If a new public endpoint answers `401`, you forgot `@Public()`.**
+**Authentication and authorization are on by default.** Add `@Permissions()` from `src/auth/authorization.decorators.ts` to a protected endpoint. Explicitly public endpoints use `@Public()` from the same file.
 
 **Guards and the current member.**
 
 ```typescript
 @Post()
+@Permissions(Permission.SERVICE_CREATE)
 @RequireVerified()                                   // verified email AND a phone
 create(@CurrentAuthUser() user: AuthUser) { ... }    // { id, role, emailVerified, phone }
-
-@RequireAdmin()                                      // role ADMIN, on a method or a whole controller
 ```
-Errors: `EMAIL_NOT_VERIFIED` and `PHONE_REQUIRED` (403) and `FORBIDDEN` (403). Services that re-check inside a transaction use `assertVerifiedMember`.
+Each declared permission must be granted. A missing grant is `403 FORBIDDEN`. The verification check returns `EMAIL_NOT_VERIFIED` or `PHONE_REQUIRED`, also with status 403. Services that re-check verification inside a transaction use `assertVerifiedMember`. See [RBAC.md](RBAC.md) for role grants and record ownership.
 
 **Two different 401 codes.** `UNAUTHENTICATED` = no token was sent. `INVALID_TOKEN` = the token is expired or bad (the frontend refreshes once and retries).
 
@@ -331,6 +330,8 @@ Errors: `EMAIL_NOT_VERIFIED` and `PHONE_REQUIRED` (403) and `FORBIDDEN` (403). S
 ### 9.2 Docker
 
 The `Dockerfile` builds in two stages (compile, then production packages only) and runs `node dist/main.js` as the `node` user on port 3000.
+
+Use the [GitHub release runbook](docs/CI-CD.md#3-production-release) for published images. The example below builds and runs a local image.
 
 ```bash
 docker build -t skill-loop-api .

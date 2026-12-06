@@ -12,7 +12,10 @@ export class NotificationsCleanupJob {
     private readonly settings: SettingsService,
   ) {}
 
-  @Cron('0 30 3 * * *', { name: 'purge-old-notifications' })
+  @Cron('0 30 3 * * *', {
+    name: 'purge-old-notifications',
+    waitForCompletion: true,
+  })
   async purgeOldNotifications(): Promise<void> {
     await this.run();
   }

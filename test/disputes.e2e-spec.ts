@@ -253,7 +253,7 @@ describe('Disputes (real database)', () => {
       );
     });
 
-    it('only the receiver: 403 for the provider and strangers, 404 for unknown bookings', async () => {
+    it('only the receiver: 403 for the provider, 404 for strangers and unknown bookings', async () => {
       const bookingId = await bookingIn('DELIVERED');
       const stranger = await insertUser(dataSource);
       const asOther = (user: User) =>
@@ -265,7 +265,7 @@ describe('Disputes (real database)', () => {
         );
 
       expect((await appError(() => asOther(reem))).status).toBe(403);
-      expect((await appError(() => asOther(stranger))).status).toBe(403);
+      expect((await appError(() => asOther(stranger))).status).toBe(404);
       expect(
         (
           await appError(() =>
@@ -404,7 +404,7 @@ describe('Disputes (real database)', () => {
       expect(await storedFiles()).toHaveLength(1); // the refused second image was never kept
     });
 
-    it('either side can read the dispute; strangers get 403', async () => {
+    it('either side can read the dispute; strangers get 404', async () => {
       const bookingId = await bookingIn('DELIVERED');
       const { id } = await open(bookingId);
       const stranger = await insertUser(dataSource);
@@ -412,7 +412,7 @@ describe('Disputes (real database)', () => {
       await expect(disputes.get(reem.id, id)).resolves.toMatchObject({ id });
       await expect(disputes.get(samer.id, id)).resolves.toMatchObject({ id });
       expect((await appError(() => disputes.get(stranger.id, id))).status).toBe(
-        403,
+        404,
       );
       expect(
         (

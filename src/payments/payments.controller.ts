@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
 import type { Page } from '../common/pagination.js';
 import type {
@@ -22,6 +24,7 @@ import { PaymentsService } from './payments.service.js';
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
+  @Permissions(Permission.PAYMENT_CREATE)
   @Post()
   create(
     @CurrentAuthUser() user: AuthUser,
@@ -30,6 +33,7 @@ export class PaymentsController {
     return this.payments.create(user.id, body);
   }
 
+  @Permissions(Permission.PAYMENT_READ)
   @Get()
   listMine(
     @CurrentAuthUser() user: AuthUser,
@@ -38,6 +42,7 @@ export class PaymentsController {
     return this.payments.listMine(user.id, query);
   }
 
+  @Permissions(Permission.PAYMENT_READ)
   @Get(':id')
   getMine(
     @CurrentAuthUser() user: AuthUser,

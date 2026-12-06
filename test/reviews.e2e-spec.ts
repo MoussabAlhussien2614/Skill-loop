@@ -278,7 +278,7 @@ describe('Reviews (real database)', () => {
       expect(await serviceRating()).toEqual([4.33, 3]); // a provider's review never counts
     });
 
-    it('404 for an unknown or malformed booking, 403 for someone else, 409 before the booking is finished', async () => {
+    it('404 for an unknown, malformed or unowned booking, 409 before the booking is finished', async () => {
       const bookingId = await completedBooking();
       const stranger = await insertUser(dataSource, { fullName: 'Stranger' });
 
@@ -299,7 +299,7 @@ describe('Reviews (real database)', () => {
         await appError(() =>
           reviews.create(stranger.id, bookingId, { rating: 5, comment: null }),
         ),
-      ).toEqual({ status: 403, code: 'FORBIDDEN' });
+      ).toEqual({ status: 404, code: 'NOT_FOUND' });
 
       const open = await bookings.create(samer.id, {
         serviceId: (await newService(reem, 'Business English')).id,

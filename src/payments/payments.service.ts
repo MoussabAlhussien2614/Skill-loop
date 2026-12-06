@@ -230,21 +230,14 @@ export class PaymentsService {
     return pageOf(rows.map(toPaymentResponse), total, query);
   }
 
-  /** GET /payments/{id} (PAY-08): the owner only; someone else's payment is 403 (contract). */
+  /** GET /payments/{id} (PAY-08): the owner only. */
   async getMine(userId: string, id: string): Promise<PaymentResponse> {
     if (!isUuid(id)) throw notFound();
     const payment = await this.payments.findOne({
-      where: { id },
+      where: { id, userId },
       relations: { package: true },
     });
     if (!payment) throw notFound();
-    if (payment.userId !== userId) {
-      throw new AppException(
-        HttpStatus.FORBIDDEN,
-        'FORBIDDEN',
-        'You are not allowed to do this',
-      );
-    }
     return toPaymentResponse(payment);
   }
 

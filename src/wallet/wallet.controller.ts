@@ -1,4 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
 import type { Page } from '../common/pagination.js';
 import {
@@ -16,11 +18,13 @@ import {
 export class WalletController {
   constructor(private readonly history: WalletHistoryService) {}
 
+  @Permissions(Permission.WALLET_READ)
   @Get()
   balance(@CurrentAuthUser() user: AuthUser): Promise<WalletResponse> {
     return this.history.balance(user.id);
   }
 
+  @Permissions(Permission.WALLET_TRANSACTIONS_READ)
   @Get('transactions')
   transactions(
     @CurrentAuthUser() user: AuthUser,

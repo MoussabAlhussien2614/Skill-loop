@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
-import { RequireAdmin } from '../auth/guards/index.js';
 import {
   AdminCategoriesService,
   type AdminCategoryResponse,
@@ -13,16 +14,17 @@ import {
 } from './categories.schemas.js';
 
 /** Categories in the admin panel (SRS 14, ADM-02). Admins only. */
-@RequireAdmin()
 @Controller('admin/categories')
 export class AdminCategoriesController {
   constructor(private readonly categories: AdminCategoriesService) {}
 
+  @Permissions(Permission.CATEGORY_READ_ANY)
   @Get()
   async list(): Promise<{ data: AdminCategoryResponse[] }> {
     return { data: await this.categories.list() };
   }
 
+  @Permissions(Permission.CATEGORY_CREATE)
   @Post()
   create(
     @CurrentAuthUser() admin: AuthUser,
@@ -32,6 +34,7 @@ export class AdminCategoriesController {
   }
 
   /** Edit, activate or deactivate. The slug can't change; "Other" can't be deactivated. */
+  @Permissions(Permission.CATEGORY_UPDATE)
   @Patch(':id')
   update(
     @CurrentAuthUser() admin: AuthUser,

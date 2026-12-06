@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { USER_ROLES } from '../auth/permissions.js';
 import { pageQuerySchema } from '../common/pagination.js';
 
 /** GET /admin/users (ADM-05): `q` on name, email or phone. An empty `q` means no text filter. */
@@ -10,7 +11,7 @@ export const adminUsersQuerySchema = pageQuerySchema.extend({
     .optional()
     .transform((value) => value || undefined),
   status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
-  role: z.enum(['USER', 'ADMIN']).optional(),
+  role: z.enum(USER_ROLES).optional(),
 });
 export type AdminUsersQuery = z.infer<typeof adminUsersQuerySchema>;
 

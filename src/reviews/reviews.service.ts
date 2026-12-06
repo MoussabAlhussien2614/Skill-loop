@@ -51,10 +51,10 @@ export class ReviewsService {
     bookingId: string,
     input: CreateReviewInput,
   ): Promise<ReviewResponse> {
-    const booking = await this.bookings.findWithSides(bookingId);
+    const booking = await this.bookings.findWithSides(bookingId, userId);
     if (!booking) throw notFound();
     const role = roleOf(booking, userId);
-    if (!role) throw forbidden();
+    if (!role) throw notFound();
     if (!isReviewable(booking)) {
       throw new AppException(
         HttpStatus.CONFLICT,
@@ -157,14 +157,6 @@ function isUniqueViolation(error: unknown, constraint: string): boolean {
 
 export function notFound(): AppException {
   return new AppException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Not found');
-}
-
-function forbidden(): AppException {
-  return new AppException(
-    HttpStatus.FORBIDDEN,
-    'FORBIDDEN',
-    'You are not allowed to do this',
-  );
 }
 
 function alreadyReviewed(): AppException {

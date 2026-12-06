@@ -33,6 +33,8 @@ info:
     - **Simulated checkout**: `/payments/simulated-checkout/*`, public pages opened in the member's browser (simulated mode only).
     - **Admin**: everything under `/admin`.
 
+    Member routes that address a private record return `404 NOT_FOUND` for both missing records and records outside the caller's ownership or participation.
+
     ## Bookings in one minute
 
     A receiver books a service, the points are **held**, the provider accepts, they agree on details on **WhatsApp**,
@@ -1899,18 +1901,12 @@ paths:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
         "403":
-          description: "Not allowed: `FORBIDDEN`, `EMAIL_NOT_VERIFIED`, `PHONE_REQUIRED`"
+          description: "Not allowed: `EMAIL_NOT_VERIFIED`, `PHONE_REQUIRED`"
           content:
             "application/json":
               schema:
                 "$ref": "#/components/schemas/Error"
               examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
                 EMAIL_NOT_VERIFIED:
                   summary: "EMAIL_NOT_VERIFIED"
                   value:
@@ -2023,19 +2019,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -2546,19 +2529,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -2611,19 +2581,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -2711,19 +2668,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -2819,19 +2763,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -2924,19 +2855,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -3024,19 +2942,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -3115,19 +3020,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -3215,19 +3107,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -3397,19 +3276,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -3588,19 +3454,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -4102,19 +3955,6 @@ paths:
                     error:
                       code: "UNAUTHENTICATED"
                       message: "Please log in"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:
@@ -7067,7 +6907,7 @@ paths:
       tags: ["Notifications"]
       operationId: "markNotificationRead"
       summary: "Mark one notification as read"
-      description: "Logged-in owner. Repeated calls preserve the first readAt. Malformed and unknown ids return 404. NOTIF-07."
+      description: "Logged-in owner. Repeated calls preserve the first readAt. Malformed, missing and unowned ids return 404. NOTIF-07."
       parameters:
         - name: "id"
           in: "path"
@@ -7088,19 +6928,6 @@ paths:
             "application/json":
               schema:
                 "$ref": "#/components/schemas/Notification"
-        "403":
-          description: "Not allowed: `FORBIDDEN`"
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/Error"
-              examples:
-                FORBIDDEN:
-                  summary: "FORBIDDEN"
-                  value:
-                    error:
-                      code: "FORBIDDEN"
-                      message: "You are not allowed to do this"
         "404":
           description: "Not found: `NOT_FOUND`"
           content:

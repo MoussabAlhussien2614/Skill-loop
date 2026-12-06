@@ -1,5 +1,5 @@
 import { Controller, Get, Param } from '@nestjs/common';
-import { Public } from '@nestjs/authentication';
+import { Public } from '../auth/authorization.decorators.js';
 import { PublicProfileService, type PublicProfileResponse } from './public-profile.service.js';
 
 @Controller('users')

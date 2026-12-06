@@ -8,6 +8,8 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { Permissions } from '../auth/authorization.decorators.js';
+import { Permission } from '../auth/permissions.js';
 import { CurrentAuthUser, type AuthUser } from '../auth/auth-user.js';
 import { RequireVerified } from '../auth/guards/index.js';
 import type { Page } from '../common/pagination.js';
@@ -44,6 +46,7 @@ export class BookingsController {
 
   /** Verified member (BOOK-01). */
   @RequireVerified()
+  @Permissions(Permission.BOOKING_CREATE)
   @Post()
   create(
     @CurrentAuthUser() user: AuthUser,
@@ -52,6 +55,7 @@ export class BookingsController {
     return this.bookings.create(user.id, body);
   }
 
+  @Permissions(Permission.BOOKING_READ)
   @Get()
   list(
     @CurrentAuthUser() user: AuthUser,
@@ -60,6 +64,7 @@ export class BookingsController {
     return this.bookings.list(user.id, query);
   }
 
+  @Permissions(Permission.BOOKING_READ)
   @Get(':id')
   get(
     @CurrentAuthUser() user: AuthUser,
@@ -69,6 +74,7 @@ export class BookingsController {
   }
 
   @HttpCode(200)
+  @Permissions(Permission.BOOKING_ACCEPT)
   @Post(':id/accept')
   accept(
     @CurrentAuthUser() user: AuthUser,
@@ -78,6 +84,7 @@ export class BookingsController {
   }
 
   @HttpCode(200)
+  @Permissions(Permission.BOOKING_DECLINE)
   @Post(':id/decline')
   decline(
     @CurrentAuthUser() user: AuthUser,
@@ -88,6 +95,7 @@ export class BookingsController {
   }
 
   @HttpCode(200)
+  @Permissions(Permission.BOOKING_CANCEL)
   @Post(':id/cancel')
   cancel(
     @CurrentAuthUser() user: AuthUser,
@@ -97,6 +105,7 @@ export class BookingsController {
     return this.bookings.cancel(user.id, id, body);
   }
 
+  @Permissions(Permission.BOOKING_SCHEDULE)
   @Patch(':id/schedule')
   schedule(
     @CurrentAuthUser() user: AuthUser,
@@ -107,6 +116,7 @@ export class BookingsController {
   }
 
   @HttpCode(200)
+  @Permissions(Permission.BOOKING_DELIVER)
   @Post(':id/deliver')
   deliver(
     @CurrentAuthUser() user: AuthUser,
@@ -117,6 +127,7 @@ export class BookingsController {
   }
 
   @HttpCode(200)
+  @Permissions(Permission.BOOKING_REQUEST_CHANGES)
   @Post(':id/request-changes')
   requestChanges(
     @CurrentAuthUser() user: AuthUser,
@@ -127,6 +138,7 @@ export class BookingsController {
   }
 
   @HttpCode(200)
+  @Permissions(Permission.BOOKING_CONFIRM)
   @Post(':id/confirm')
   confirm(
     @CurrentAuthUser() user: AuthUser,

@@ -6,7 +6,7 @@ import {
   Req,
   type RawBodyRequest,
 } from '@nestjs/common';
-import { Public } from '@nestjs/authentication';
+import { Public } from '../auth/authorization.decorators.js';
 import type { Request } from 'express';
 import { PaymentsService } from './payments.service.js';
 

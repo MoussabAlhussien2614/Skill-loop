@@ -28,6 +28,7 @@ Routes below are under `/api/v1`. The two development-only documentation URLs, `
 | GET | `/categories` | `@Public()` | Public |
 | GET | `/files/{folder}/{name}` | `@Public()` | Public |
 | GET | `/health` | `@Public()` | Public |
+| GET | `/health/ready` | `@Public()` | Public |
 | GET | `/payments/simulated-checkout/{reference}` | `@Public()` | Public |
 | POST | `/payments/simulated-checkout/{reference}/fail` | `@Public()` | Public |
 | POST | `/payments/simulated-checkout/{reference}/pay` | `@Public()` | Public |

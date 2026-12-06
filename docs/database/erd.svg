@@ -3,7 +3,7 @@
 <defs><marker id="one" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M9,0 V10 M6,0 V10" stroke="#475569" stroke-width="1.4" fill="none"/></marker><marker id="many" viewBox="0 0 12 12" refX="1" refY="6" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M11,6 L1,1 M11,6 L1,11 M11,6 L1,6" stroke="#475569" stroke-width="1.3" fill="none"/></marker></defs>
 <rect width="1870" height="1795" fill="#ffffff"/>
 <text x="30" y="44" font-size="24" font-weight="700" fill="#0f172a">Mahara bi Mahara (Skill Loop): database design</text>
-<text x="30" y="70" font-size="13.5" fill="#475569">PostgreSQL, 19 tables, read from a database migrated with src/database/migrations. PK = primary key · FK = foreign key (→ table it references) · UQ = unique · ? = nullable. Lines show foreign keys between tables; the many FKs to users are shown as “→ users” labels only, to keep the drawing readable.</text>
+<text x="30" y="70" font-size="13.5" fill="#475569">20 PostgreSQL application tables. PK = primary key, FK = foreign key, UQ = unique, ? = nullable. References to users are shown as labels.</text>
 <path d="M1170,189.5 C1125,189.5 1125,606.0 1080,606.0" fill="none" stroke="#64748b" stroke-width="1.3" marker-start="url(#many)" marker-end="url(#one)" opacity="0.85"/>
 <path d="M790,699.5 C745,699.5 745,147.0 700,147.0" fill="none" stroke="#64748b" stroke-width="1.3" marker-start="url(#many)" marker-end="url(#one)" opacity="0.85"/>
 <path d="M1080,648.5 C1120,648.5 1120,147.0 1080,147.0" fill="none" stroke="#64748b" stroke-width="1.3" marker-start="url(#many)" marker-end="url(#one)" opacity="0.85"/>
@@ -764,4 +764,24 @@
 <text x="1832" y="363.5" font-size="10.5" text-anchor="end" fill="#1d4ed8">→ payments</text>
 </g>
 <text x="30" y="1769" font-size="12" fill="#64748b">Also enforced in the database (not drawn): CHECK constraints on every status/enum column and on points ≥ 0, and partial unique indexes such as one open booking per member and service, one pending verification request per member, and each one-time bonus once per member. See the Database section of docs/PROJECT_OVERVIEW.md.</text>
+<rect x="30" y="1065" width="290" height="140" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="30" y="1065" width="290" height="27" rx="7" fill="#2563eb"/>
+<text x="40" y="1083" font-size="13.5" font-weight="700" fill="#ffffff">notifications</text>
+<rect x="33" y="1094.5" width="284" height="17" rx="2" fill="#f3f6fa"/>
+<text x="38" y="1106.5" font-size="10" font-weight="700" fill="#b45309">PK</text>
+<text x="74" y="1106.5" font-size="11.5" fill="#0f172a">id</text>
+<text x="312" y="1106.5" font-size="10.5" text-anchor="end" fill="#475569">uuid</text>
+<text x="38" y="1123.5" font-size="10" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="74" y="1123.5" font-size="11.5" fill="#0f172a">user_id</text>
+<text x="312" y="1123.5" font-size="10.5" text-anchor="end" fill="#475569">uuid &#8594; users</text>
+<rect x="33" y="1128.5" width="284" height="17" rx="2" fill="#f3f6fa"/>
+<text x="74" y="1140.5" font-size="11.5" fill="#0f172a">type</text>
+<text x="312" y="1140.5" font-size="10.5" text-anchor="end" fill="#475569">varchar(40)</text>
+<text x="74" y="1157.5" font-size="11.5" fill="#0f172a">data</text>
+<text x="312" y="1157.5" font-size="10.5" text-anchor="end" fill="#475569">jsonb</text>
+<rect x="33" y="1162.5" width="284" height="17" rx="2" fill="#f3f6fa"/>
+<text x="74" y="1174.5" font-size="11.5" fill="#0f172a">read_at?</text>
+<text x="312" y="1174.5" font-size="10.5" text-anchor="end" fill="#475569">timestamptz</text>
+<text x="74" y="1191.5" font-size="11.5" fill="#0f172a">created_at</text>
+<text x="312" y="1191.5" font-size="10.5" text-anchor="end" fill="#475569">timestamptz</text>
 </svg>

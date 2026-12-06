@@ -7,6 +7,7 @@ import { configureApiDocs } from './api-docs/api-docs.js';
 async function bootstrap() {
   // rawBody: the payment webhook verifies its signature on the exact bytes (PAY-R3).
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  app.enableShutdownHooks();
   configureApp(app);
   configureCors(app);
   configureProxy(app);

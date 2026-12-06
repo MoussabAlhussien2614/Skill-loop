@@ -9,9 +9,7 @@ import { ServicesService } from '../services/services.service.js';
 import { VerificationService } from '../verification/verification.service.js';
 import { GiftsService } from '../wallet/gifts.service.js';
 import { WalletHistoryService } from '../wallet/wallet-history.service.js';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const TREND_DAYS = 30;
+import { dashboardTrendBaseline, DAY_MS, TREND_DAYS } from './dashboard-window.js';
 
 interface MonthAndTotal {
   thisMonth: number;
@@ -85,7 +83,7 @@ function trendCutoffs(now: Date) {
     now.getUTCMonth(),
     now.getUTCDate(),
   );
-  const baseline = new Date(now.getTime() - TREND_DAYS * DAY_MS);
+  const baseline = dashboardTrendBaseline(now);
   const midnights = Array.from(
     { length: TREND_DAYS - 1 },
     (_, index) => new Date(today - (TREND_DAYS - 2 - index) * DAY_MS),

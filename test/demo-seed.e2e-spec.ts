@@ -1,14 +1,25 @@
-import type { INestApplicationContext } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import request from 'supertest';
 import { DataSource } from 'typeorm';
+import type { AdminDashboardResponse } from '../src/admin-dashboard/admin-dashboard.service.js';
+import {
+  dashboardTrendBaseline,
+  DAY_MS,
+} from '../src/admin-dashboard/dashboard-window.js';
 import { FEATURE_MODULES } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
+import { AUTH_GUARD_PROVIDERS } from '../src/auth/guards/index.js';
 import { DEMO_EMAIL_DOMAIN } from '../src/common/demo-email-domain.js';
 import { envSchema } from '../src/config/env.validation.js';
+import { seedDemoBookingHistory } from '../src/database/demo/demo-booking-history.js';
 import { seedDemo } from '../src/database/demo/demo-seeder.js';
 import { MailTransport } from '../src/mail/mail.transport.js';
 import { MatchingService } from '../src/matching/matching.service.js';
+import { User } from '../src/users/user.entity.js';
 import { WALLET_TRANSACTION_TYPES } from '../src/wallet/wallet.schemas.js';
+import { signIn } from './helpers/admin.js';
 import { MemoryMailTransport } from './helpers/memory-mail.js';
 import { restoreSeededPackages } from './helpers/point-packages.js';
 import {
@@ -28,7 +39,7 @@ type Rows = Array<Record<string, unknown>>;
  * whether AUTO_VERIFY_EMAIL is on or off.
  */
 describe('seed-demo-server (real database)', () => {
-  let app: INestApplicationContext | undefined;
+  let app: INestApplication | undefined;
   let dataSource: DataSource;
   const mail = new MemoryMailTransport();
   const saved = new Map<string, string | undefined>();
@@ -59,11 +70,14 @@ describe('seed-demo-server (real database)', () => {
         testDatabaseModule(),
         ...FEATURE_MODULES,
       ],
+      providers: AUTH_GUARD_PROVIDERS,
     })
       .overrideProvider(MailTransport)
       .useValue(mail)
       .compile();
-    app = await moduleRef.init();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.init();
     dataSource = app.get(DataSource);
   }
 
@@ -268,6 +282,112 @@ describe('seed-demo-server (real database)', () => {
     expect(await fingerprint()).toEqual(firstRun);
   });
 
+  it('adds only two historical bookings to the normal demo, preserves balances and exposes both charts', async () => {
+    const now = new Date();
+    const baseline = dashboardTrendBaseline(now);
+    const database = String((await values('SELECT current_database()'))[0]);
+    const target = { confirmation: 'yes', database };
+    const before = await rowCounts();
+    await expect(
+      seedDemoBookingHistory(
+        dataSource,
+        { ...target, confirmation: undefined },
+        now,
+      ),
+    ).rejects.toThrow('DEMO_BOOKING_HISTORY_CONFIRM=yes');
+    await expect(
+      seedDemoBookingHistory(
+        dataSource,
+        { ...target, database: 'wrong_demo_test' },
+        now,
+      ),
+    ).rejects.toThrow('Connected database does not match');
+    expect(await rowCounts()).toEqual(before);
+
+    const balances = () =>
+      query('SELECT id, points_available, points_held FROM users ORDER BY id');
+    const beforeBalances = await balances();
+    await expect(seedDemoBookingHistory(dataSource, target, now)).resolves.toBe(
+      2,
+    );
+    const after = await rowCounts();
+    const { bookings, booking_events, wallet_transactions, ...otherBefore } =
+      before;
+    const {
+      bookings: afterBookings,
+      booking_events: afterEvents,
+      wallet_transactions: afterWallet,
+      ...otherAfter
+    } = after;
+    expect(Number(afterBookings) - Number(bookings)).toBe(2);
+    expect(Number(afterEvents) - Number(booking_events)).toBe(6);
+    expect([7, 8]).toContain(Number(afterWallet) - Number(wallet_transactions));
+    expect(otherAfter).toEqual(otherBefore);
+    expect(await balances()).toEqual(beforeBalances);
+    await expect(
+      seedDemoBookingHistory(
+        dataSource,
+        target,
+        new Date(now.getTime() + DAY_MS),
+      ),
+    ).resolves.toBe(0);
+    expect(await rowCounts()).toEqual(after);
+
+    // Both creations are in the baseline's rolling window and their final events are before it.
+    const histories = await query(
+      `SELECT b.status, b.created_at, array_agg(e.to_status ORDER BY e.created_at) AS statuses,
+              min(e.created_at) AS first_event, max(e.created_at) AS last_event
+       FROM bookings b JOIN booking_events e ON e.booking_id = b.id
+       WHERE b.created_at BETWEEN $1 AND $2 GROUP BY b.id ORDER BY b.created_at`,
+      [new Date(baseline.getTime() - 7 * DAY_MS), baseline],
+    );
+    expect(histories.map(({ statuses }) => statuses)).toEqual([
+      ['PENDING', 'CANCELLED'],
+      ['PENDING', 'ACCEPTED', 'DELIVERED', 'COMPLETED'],
+    ]);
+    for (const history of histories) {
+      expect(history.first_event).toEqual(history.created_at);
+      expect((history.last_event as Date).getTime()).toBeLessThan(
+        baseline.getTime(),
+      );
+    }
+    expect(
+      await values(`
+      SELECT count(*)::int FROM (
+        SELECT available_after, held_after, sum(available_change) OVER account AS available,
+               sum(held_change) OVER account AS held
+        FROM wallet_transactions
+        WINDOW account AS (PARTITION BY user_id ORDER BY created_at, id ROWS UNBOUNDED PRECEDING)
+      ) ledger WHERE available <> available_after OR held <> held_after
+    `),
+    ).toEqual([0]);
+
+    const admin = await dataSource
+      .getRepository(User)
+      .findOneByOrFail({ role: 'ADMIN' });
+    const auth = await signIn(app!, admin);
+    await request(app!.getHttpServer()).get('/api/v1/admin/dashboard').expect(401);
+    const { body } = await request(app!.getHttpServer())
+      .get('/api/v1/admin/dashboard')
+      .set(auth)
+      .expect(200);
+    const dashboard = body as AdminDashboardResponse;
+    const { newBookings7d, completionRate } = dashboard.trends;
+    expect(dashboard.newBookings7d).toBe(21);
+    expect(newBookings7d?.changePercent).toBe(950); // 21 today, 2 at the baseline.
+    expect(completionRate?.changePercent).toBe((dashboard.completionRate - 50) * 2);
+    for (const trend of [newBookings7d, completionRate]) {
+      if (!trend) throw new Error('Expected both historical booking trends');
+      expect(trend.points).toHaveLength(30);
+      const dates = trend.points.map((point) => {
+        expect(point.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(Number.isFinite(point.value)).toBe(true);
+        return point.date;
+      });
+      expect(dates).toEqual([...new Set(dates)].sort((a, b) => a.localeCompare(b)));
+    }
+  });
+
   it('gives the same data with AUTO_VERIFY_EMAIL=true', async () => {
     await start('true');
     await freshDatabase();
@@ -281,7 +401,12 @@ describe('seed-demo-server (real database)', () => {
       APPROVED_SLUG,
     ]);
     await expect(seedDemo(app!)).rejects.toThrow('run seed-admin first');
+    const database = String((await values('SELECT current_database()'))[0]);
+    await expect(
+      seedDemoBookingHistory(dataSource, { confirmation: 'yes', database }),
+    ).rejects.toThrow('normal demo-server account fixtures are missing');
     expect(await values(`SELECT count(*)::int FROM "users"`)).toEqual([0]);
+    expect(await values('SELECT count(*)::int FROM bookings')).toEqual([0]);
   });
 
   // ------------------------------------------------------------------ helpers

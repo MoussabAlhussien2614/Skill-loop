@@ -111,6 +111,7 @@ Variables are validated at startup (`src/config/env.validation.ts`). A missing o
 | `npm run seed:admin` | Create or promote the first admin (section 5.1) |
 | `npm run seed:demo` | Add Arabic demo data: members, services, bookings (section 5.2, development only) |
 | `npm run seed:demo-server` | **Demo server only:** demo members, services, bookings, payments and admin decisions in every state (section 5.3) |
+| `npm run seed:demo-booking-history` | **Demo server only:** historical bookings for the admin dashboard after the demo-server seed |
 | `npm run typeorm -- <command>` | The raw TypeORM CLI on the compiled build (used in production) |
 
 Before opening a pull request: `npm run build && npm run lint && npm test && npm run test:e2e`.
@@ -229,6 +230,24 @@ docker run --rm --env-file .env.production -e DEMO_SERVER_SEED_CONFIRM=yes \
 - Not included: profile photos and dispute images.
 - The content is in `src/database/demo/demo-content.ts`.
 - How it differs from `seed:demo` (5.2, local development): it runs with `NODE_ENV=production` (as in the image), creates **no admin** (a public-password admin on a public server would let anyone in), and covers every module and state, payments included.
+
+### 5.4 Booking history for the demo dashboard
+
+After the normal demo-server seed, run this once against the dedicated demo database using a published image that includes `seed-demo-booking-history.js`:
+
+```bash
+IMAGE='ghcr.io/moussabalhussien2614/skill-loop:sha-<full-release-commit>'
+DEMO_DB='<database-name-from-the-demo-DATABASE_URL>'
+docker run --rm --env-file .env.production \
+  --network '<backend-network>' \
+  -e DEMO_BOOKING_HISTORY_CONFIRM=yes \
+  -e DEMO_BOOKING_HISTORY_DATABASE="$DEMO_DB" \
+  "$IMAGE" node dist/database/seed-demo-booking-history.js
+```
+
+Use the demo deployment's env file and omit `--network` if the database is reachable on Docker's default network. The script verifies the connected database name, the normal demo accounts, the two participants, and their service and wallet fixtures before inserting data. It adds one cancelled and one completed booking, their events, and balanced wallet entries without changing the existing wallet balances. The initial run creates two bookings. Later runs create zero.
+
+Refresh `/admin` as an admin. **الحجوزات الجديدة** and **نسبة الإتمام** should show charts with a 30-day comparison. The fixture dates remain fixed after the first run, so the booking-count comparison eventually moves past them.
 
 ---
 

@@ -532,17 +532,86 @@ export class BookingsService {
     return counts;
   }
 
-  /** Dashboard `activeMembers30d`: distinct members on either side of a booking created since `since`. */
-  async countActiveMembers(since: Date): Promise<number> {
-    const [row] = (await this.dataSource.query(
-      `SELECT count(DISTINCT "member")::int AS "count" FROM (
-         SELECT "receiver_id" AS "member" FROM "bookings" WHERE "created_at" >= $1
-         UNION ALL
-         SELECT "provider_id" FROM "bookings" WHERE "created_at" >= $1
-       ) AS "sides"`,
-      [since],
-    )) as Array<{ count: number }>;
-    return row.count;
+  /** Count all new bookings and distinct participants on either side at each cutoff. */
+  async countCreationWindows(
+    anchors: readonly Date[],
+    ends: readonly string[],
+  ): Promise<Array<{ newBookings: number; activeMembers: number }>> {
+    return this.dataSource.query(
+      `WITH cutoffs AS (
+         SELECT * FROM unnest($1::timestamptz[], $2::timestamptz[])
+           WITH ORDINALITY AS point(anchor, ends_at, ordinal)
+       ), recent_bookings AS MATERIALIZED (
+         SELECT id, receiver_id, provider_id, created_at FROM bookings
+         WHERE created_at >= (SELECT min(anchor) FROM cutoffs) - interval '720 hours'
+           AND created_at < (SELECT max(ends_at) FROM cutoffs)
+       )
+       SELECT count(DISTINCT b.id) FILTER (
+                WHERE b.created_at >= point.anchor - interval '168 hours'
+              )::int AS "newBookings",
+              count(DISTINCT participant.id)::int AS "activeMembers"
+       FROM cutoffs point
+       LEFT JOIN recent_bookings b ON b.created_at >= point.anchor - interval '720 hours'
+                                  AND b.created_at < point.ends_at
+       CROSS JOIN LATERAL (VALUES (b.receiver_id), (b.provider_id)) AS participant(id)
+       GROUP BY point.ordinal
+       ORDER BY point.ordinal`,
+      [anchors, ends],
+    );
+  }
+
+  /** Each event's status applies until the next event for that booking. */
+  async terminalCountsAt(
+    ends: readonly string[],
+  ): Promise<
+    Array<Pick<
+      Record<BookingStatus, number>,
+      'COMPLETED' | 'CANCELLED' | 'RESOLVED'
+    > | null>
+  > {
+    const rows = await this.dataSource.query<
+      Array<{
+        COMPLETED: number;
+        CANCELLED: number;
+        RESOLVED: number;
+        reliable: boolean;
+      }>
+    >(
+      `WITH cutoffs AS (
+         SELECT * FROM unnest($1::timestamptz[]) WITH ORDINALITY AS point(ends_at, ordinal)
+       ), states AS (
+         SELECT e.*,
+                lead(created_at) OVER timeline AS next_at,
+                lag(to_status) OVER timeline AS previous_status,
+                first_value(created_at) OVER timeline AS first_at
+         FROM booking_events e
+         WINDOW timeline AS (PARTITION BY booking_id ORDER BY created_at, id)
+       ), integrity AS (
+         SELECT NOT EXISTS (
+           SELECT 1 FROM bookings b
+           LEFT JOIN states s ON s.booking_id = b.id AND s.next_at IS NULL
+           WHERE s.first_at IS DISTINCT FROM b.created_at OR s.to_status IS DISTINCT FROM b.status
+         ) AND NOT EXISTS (
+           SELECT 1 FROM states
+           WHERE from_status IS DISTINCT FROM previous_status
+              OR (previous_status IS NULL AND (action <> 'CREATED' OR to_status <> 'PENDING'))
+         ) AS reliable
+       )
+       SELECT count(*) FILTER (WHERE s.to_status = 'COMPLETED')::int AS "COMPLETED",
+              count(*) FILTER (WHERE s.to_status = 'CANCELLED')::int AS "CANCELLED",
+              count(*) FILTER (WHERE s.to_status = 'RESOLVED')::int AS "RESOLVED",
+              integrity.reliable
+       FROM cutoffs point
+       CROSS JOIN integrity
+       LEFT JOIN states s ON integrity.reliable
+                         AND s.to_status IN ('COMPLETED', 'CANCELLED', 'RESOLVED')
+                         AND s.created_at < point.ends_at
+                         AND (s.next_at IS NULL OR s.next_at >= point.ends_at)
+       GROUP BY point.ordinal, integrity.reliable
+       ORDER BY point.ordinal`,
+      [ends],
+    );
+    return rows.map(({ reliable, ...counts }) => (reliable ? counts : null));
   }
 
   /** How many bookings the member has on each side, any status (admin member details). */

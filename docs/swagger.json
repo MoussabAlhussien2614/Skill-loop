@@ -13396,8 +13396,177 @@
           "revenueCents",
           "pointsInCirculation",
           "activeMembers30d",
-          "pointsPerActiveMember"
+          "pointsPerActiveMember",
+          "completionRate",
+          "newBookings7d",
+          "trends"
         ],
+        "example": {
+          "members": {
+            "total": 240,
+            "verified": 180,
+            "suspended": 2
+          },
+          "activeServices": 75,
+          "bookingsByStatus": {
+            "PENDING": 7,
+            "ACCEPTED": 12,
+            "DECLINED": 8,
+            "CANCELLED": 20,
+            "DELIVERED": 3,
+            "COMPLETED": 90,
+            "DISPUTED": 4,
+            "RESOLVED": 10
+          },
+          "openDisputes": 4,
+          "pendingSuggestions": 9,
+          "pendingVerificationRequests": 6,
+          "giftPointsGiven": {
+            "thisMonth": 1200,
+            "total": 8400
+          },
+          "pointsSold": {
+            "thisMonth": 900,
+            "total": 2400
+          },
+          "revenueCents": {
+            "thisMonth": 7000,
+            "total": 19000
+          },
+          "pointsInCirculation": 10800,
+          "activeMembers30d": 120,
+          "pointsPerActiveMember": 90,
+          "completionRate": 75,
+          "newBookings7d": 12,
+          "trends": {
+            "newBookings7d": {
+              "changePercent": 20,
+              "sentiment": "good",
+              "points": [
+                {
+                  "date": "2026-11-07",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-08",
+                  "value": 9
+                },
+                {
+                  "date": "2026-11-09",
+                  "value": 9
+                },
+                {
+                  "date": "2026-11-10",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-11",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-12",
+                  "value": 9
+                },
+                {
+                  "date": "2026-11-13",
+                  "value": 8
+                },
+                {
+                  "date": "2026-11-14",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-15",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-16",
+                  "value": 11
+                },
+                {
+                  "date": "2026-11-17",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-18",
+                  "value": 9
+                },
+                {
+                  "date": "2026-11-19",
+                  "value": 9
+                },
+                {
+                  "date": "2026-11-20",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-21",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-22",
+                  "value": 11
+                },
+                {
+                  "date": "2026-11-23",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-24",
+                  "value": 11
+                },
+                {
+                  "date": "2026-11-25",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-26",
+                  "value": 9
+                },
+                {
+                  "date": "2026-11-27",
+                  "value": 10
+                },
+                {
+                  "date": "2026-11-28",
+                  "value": 11
+                },
+                {
+                  "date": "2026-11-29",
+                  "value": 12
+                },
+                {
+                  "date": "2026-11-30",
+                  "value": 11
+                },
+                {
+                  "date": "2026-12-01",
+                  "value": 10
+                },
+                {
+                  "date": "2026-12-02",
+                  "value": 11
+                },
+                {
+                  "date": "2026-12-03",
+                  "value": 10
+                },
+                {
+                  "date": "2026-12-04",
+                  "value": 11
+                },
+                {
+                  "date": "2026-12-05",
+                  "value": 12
+                },
+                {
+                  "date": "2026-12-06",
+                  "value": 12
+                }
+              ]
+            }
+          }
+        },
         "properties": {
           "members": {
             "type": "object",
@@ -13506,7 +13675,7 @@
           },
           "pointsInCirculation": {
             "type": "integer",
-            "description": "Sum of available + held points of all members.",
+            "description": "Sum of available and held points across all accounts.",
             "example": 58400
           },
           "activeMembers30d": {
@@ -13518,6 +13687,119 @@
             "type": "number",
             "description": "Inflation indicator (3.6).",
             "example": 91.25
+          },
+          "completionRate": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "COMPLETED / (COMPLETED + CANCELLED + RESOLVED) × 100, rounded to the nearest integer. Zero when the denominator is zero. DECLINED is excluded.",
+            "example": 75
+          },
+          "newBookings7d": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Bookings created during the last 168 hours through the time of the request, regardless of status.",
+            "example": 12
+          },
+          "trends": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Each key is optional and its current value is always returned separately. Omit a trend if the baseline is zero and the current value is nonzero, the history cannot be verified, or fewer than two valid points are available.\nChart points cover the last 30 UTC calendar dates, ascending and unique. Past dates use the end of their UTC day, and today's point ends at the request time. Rolling windows end at each point. The comparison baseline is exactly 30 days before the request time, independently of the first chart point.",
+            "properties": {
+              "activeMembers30d": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminDashboardTrend"
+                  }
+                ],
+                "description": "Distinct booking participants on either side in the previous 720 hours. An increase is good and a decrease is bad."
+              },
+              "completionRate": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminDashboardTrend"
+                  }
+                ],
+                "description": "Uses the latest booking event at each cutoff. An increase is good and a decrease is bad."
+              },
+              "newBookings7d": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminDashboardTrend"
+                  }
+                ],
+                "description": "Bookings created in the previous 168 hours. An increase is good and a decrease is bad."
+              },
+              "pointsInCirculation": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminDashboardTrend"
+                  }
+                ],
+                "description": "Reconstructed from the sum of available and held ledger movements. Omitted if the ledger does not reconcile per account. Sentiment is neutral either way."
+              },
+              "pointsPerActiveMember": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminDashboardTrend"
+                  }
+                ],
+                "description": "Circulation divided by active members at the same cutoff, rounded to two decimals. Zero if there are no active members. Requires a reconciled ledger. Sentiment is neutral either way."
+              },
+              "openDisputes": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminDashboardTrend"
+                  }
+                ],
+                "description": "Disputes open at the cutoff, using creation and resolution times. A decrease is good and an increase is bad."
+              }
+            }
+          }
+        }
+      },
+      "AdminDashboardTrend": {
+        "type": "object",
+        "required": [
+          "changePercent",
+          "sentiment",
+          "points"
+        ],
+        "properties": {
+          "changePercent": {
+            "type": "number",
+            "description": "Relative change from the 30-day baseline, rounded to two decimals. Zero if both values are zero."
+          },
+          "sentiment": {
+            "type": "string",
+            "enum": [
+              "good",
+              "bad",
+              "neutral"
+            ],
+            "description": "Uses the metric's documented direction. Zero change is neutral."
+          },
+          "points": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 30,
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "value"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "value": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
           }
         }
       },

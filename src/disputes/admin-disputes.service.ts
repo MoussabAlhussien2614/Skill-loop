@@ -175,6 +175,27 @@ export class AdminDisputesService {
     return this.dataSource.getRepository(Dispute).countBy({ status: 'OPEN' });
   }
 
+  async openCountsAt(ends: readonly string[]): Promise<Array<number | null>> {
+    const rows = await this.dataSource.query<Array<{ count: number | null }>>(
+      `WITH integrity AS (
+         SELECT NOT EXISTS (
+           SELECT 1 FROM disputes
+           WHERE (status = 'RESOLVED') <> (resolved_at IS NOT NULL)
+              OR resolved_at < created_at
+         ) AS reliable
+       )
+       SELECT CASE WHEN integrity.reliable THEN count(d.id)::int END AS count
+       FROM unnest($1::timestamptz[]) WITH ORDINALITY AS point(ends_at, ordinal)
+       CROSS JOIN integrity
+       LEFT JOIN disputes d ON integrity.reliable AND d.created_at < point.ends_at
+                           AND (d.resolved_at IS NULL OR d.resolved_at >= point.ends_at)
+       GROUP BY point.ordinal, integrity.reliable
+       ORDER BY point.ordinal`,
+      [ends],
+    );
+    return rows.map(({ count }) => count);
+  }
+
   /** Bookings and histories loaded together for the whole page (no query per row). */
   private async toAdmin(
     disputes: DisputeWithResolver[],

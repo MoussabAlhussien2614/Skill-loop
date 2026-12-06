@@ -62,6 +62,13 @@ describe('App (e2e)', () => {
     });
   });
 
+  it('exposes readiness without login when PostgreSQL answers', async () => {
+    await start();
+    await request(app.getHttpServer())
+      .get('/api/v1/health/ready')
+      .expect(200, { status: 'ok' });
+  });
+
   describe('GET /api/docs (development only)', () => {
     it('serves the Swagger page and openapi.json without login', async () => {
       await start({ nodeEnv: 'development', dir: docsDir });

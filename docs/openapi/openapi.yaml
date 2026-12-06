@@ -2,7 +2,7 @@
 openapi: "3.0.3"
 info:
   title: "Mahara bi Mahara API"
-  version: "1.4.6"
+  version: "1.4.7"
   description: |-
     The v1 REST API of **Mahara bi Mahara**: a platform where people exchange skills using **points** instead of paying each other. Members can also buy points packages; points never turn back into money.
 
@@ -17,7 +17,7 @@ info:
     | Auth | `Authorization: Bearer <accessToken>` (15 min). Renew with `POST /auth/refresh` |
     | IDs | UUID |
     | Dates | ISO 8601 in UTC, e.g. `2026-11-27T18:30:00Z` |
-    | Language | `Accept-Language: ar` or `en` (error messages, emails for new accounts) |
+    | Language | `Accept-Language: ar` or `en` (notifications and emails for new accounts) |
     | Lists | `?page=1&pageSize=20` (max 50) and `{ "data": [...], "meta": {...} }` |
     | Points | Always integers |
     | Payments | **Simulated in this version**: `checkoutUrl` opens our own checkout page, **no real money is charged** (SRS 12.7) |
@@ -79,6 +79,7 @@ info:
     | 422 | `PACKAGE_NOT_AVAILABLE` |
     | 400 | `INVALID_SIGNATURE` |
     | 429 | `RATE_LIMITED` |
+    | 503 | `SERVICE_UNAVAILABLE` |
 servers:
   - url: "http://localhost:3000/api/v1"
     description: "Local development"
@@ -6813,6 +6814,42 @@ paths:
                     type: "string"
                     enum: ["ok"]
                     example: "ok"
+  "/health/ready":
+    get:
+      tags: ["System"]
+      operationId: "readiness"
+      summary: "Database readiness check"
+      description: |-
+        Answers 200 when PostgreSQL accepts a query. Use it to decide when the backend can serve traffic.
+
+        **Who:** Anyone (no login).
+      security: []
+      responses:
+        "200":
+          description: "Ready"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required: ["status"]
+                properties:
+                  status:
+                    type: "string"
+                    enum: ["ok"]
+                    example: "ok"
+        "503":
+          description: "Service unavailable: `SERVICE_UNAVAILABLE`"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Error"
+              examples:
+                SERVICE_UNAVAILABLE:
+                  summary: "SERVICE_UNAVAILABLE"
+                  value:
+                    error:
+                      code: "SERVICE_UNAVAILABLE"
+                      message: "Database is unavailable"
   "/notifications":
     get:
       tags: ["Notifications"]
@@ -7166,7 +7203,6 @@ components:
           example: 134
     RegisterRequest:
       type: "object"
-      required: ["fullName", "email", "phone", "password", "passwordConfirmation"]
       properties:
         fullName:
           type: "string"
@@ -7194,6 +7230,8 @@ components:
           type: "string"
           description: "Must equal password. Not stored."
           example: "Secret123"
+      additionalProperties: false
+      required: ["fullName", "email", "phone", "password", "passwordConfirmation"]
     LoginRequest:
       type: "object"
       required: ["email", "password"]

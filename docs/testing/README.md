@@ -5,65 +5,64 @@ The tests live with the code:
 - **unit tests** beside the file they test, as `src/**/*.spec.ts`
 - **end-to-end tests** in [`test/`](../../test), as `test/*.e2e-spec.ts`, with shared helpers in `test/helpers/`
 
-Both run on **Vitest** and in CI on every pull request (see [CI-CD.md](../CI-CD.md)).
+Both run on **Vitest** and in CI on pull requests into `dev` and `main` (see [CI-CD.md](../CI-CD.md)).
 
 ## Latest run
 
-Run on **2026-12-03** at commit `0f5ad8a` (`dev`), using the same steps and environment values as the CI job `check`.
+Run on **2026-12-06** on the submission review changes based on `dev`. The checks used Node 24, Windows and an isolated PostgreSQL 18.6 database. GitHub CI uses Node 24 and PostgreSQL 17 on Linux.
 
 | Step | Command | Result |
-|---|---|---|
-| Lint | `npm run lint` (oxlint, type-aware) | ✅ no errors |
-| Build | `npm run build` (TypeScript compile) | ✅ |
-| Unit tests | `npm test` | ✅ **41 files, 305 tests passed**, 0 failed (8.2 s) |
-| Migrations | `npm run migration:run` on the test database | ✅ all 18 applied |
-| E2E tests | `npm run test:e2e` | ✅ **38 files, 399 tests passed**, 0 failed (136.6 s) |
+| --- | --- | --- |
+| Lint | `npm run lint` | Passed |
+| Type-check | `tsc --noEmit --incremental false` | Passed |
+| Build | `npm run build` | Passed |
+| Unit tests | `npm test` | 45 files, 343 tests passed |
+| Migrations | `npm run migration:run` | All 20 applied to an empty test database |
+| E2E tests | `npm run test:e2e` | 41 files, 426 tests passed |
 
-**Total: 704 tests, all passing.**
-
-Local machine: Node 22.23.4 and PostgreSQL 18.6. CI runs the same suite on Node 24 and PostgreSQL 17 (`.github/workflows/ci.yml`).
+**Total: 769 tests passed.**
 
 ## Test types
 
-### 1. Unit tests (`src/**/*.spec.ts`, 305 tests)
+### 1. Unit tests (`src/**/*.spec.ts`)
 
 These are fast and need no database. They cover code whose result depends only on its input, plus services with their dependencies replaced by `vi.fn()` mocks.
 
 | Kind | What it proves | Examples |
 |---|---|---|
-| Validation schemas | Every request shape: required fields, limits, strict objects (unknown fields refused), coercion of query strings | `categories.schemas.spec.ts` (27), `profile.schemas.spec.ts` (27), `settings.schemas.spec.ts` (15), `auth.schemas.spec.ts` (14), `payments.schemas.spec.ts` (14) |
-| Business rules | Pure functions with no I/O: the booking state machine and cancellation windows, the pricing formula | `booking-rules.spec.ts` (20), `pricing.spec.ts` (21) |
-| Services with mocks | Logic around settings, mail, storage, payments and the dashboard | `settings.service.spec.ts` (11), `local-storage.service.spec.ts` (11), `fake-payment-gateway.spec.ts` (8), `mail.service.spec.ts` (3) |
-| Security pieces | Guards, token hashing, login attempts, forgot-password and register limits | `guards.spec.ts` (5), `token.util.spec.ts`, `login-attempts.service.spec.ts`, `rate-limiter.spec.ts` |
-| Infrastructure | Env validation refuses bad configuration, the error filter's response shape, every migration is registered, database options | `env.validation.spec.ts` (14), `http-error.filter.spec.ts` (7), `migrations/index.spec.ts`, `database.options.spec.ts` |
-| Email content | Arabic and English templates and date formatting | `mail-templates.spec.ts` (8), `booking-mail-templates.spec.ts` (7), `mail-dates.spec.ts` (4) |
+| Validation schemas | Every request shape: required fields, limits, strict objects (unknown fields refused), coercion of query strings | `categories.schemas.spec.ts`, `profile.schemas.spec.ts`, `settings.schemas.spec.ts`, `auth.schemas.spec.ts`, `payments.schemas.spec.ts` |
+| Business rules | Pure functions with no I/O: the booking state machine and cancellation windows, the pricing formula | `booking-rules.spec.ts`, `pricing.spec.ts` |
+| Services with mocks | Logic around settings, mail, storage, payments and the dashboard | `settings.service.spec.ts`, `local-storage.service.spec.ts`, `fake-payment-gateway.spec.ts`, `mail.service.spec.ts` |
+| Security pieces | Guards, token hashing, login attempts, forgot-password and register limits | `guards.spec.ts`, `token.util.spec.ts`, `login-attempts.service.spec.ts`, `rate-limiter.spec.ts` |
+| Infrastructure | Env validation refuses bad configuration, the error filter's response shape, every migration is registered, database options | `env.validation.spec.ts`, `http-error.filter.spec.ts`, `migrations/index.spec.ts`, `database.options.spec.ts` |
+| Email content | Arabic and English templates and date formatting | `mail-templates.spec.ts`, `booking-mail-templates.spec.ts`, `mail-dates.spec.ts` |
 
-### 2. End-to-end tests (`test/*.e2e-spec.ts`, 399 tests)
+### 2. End-to-end tests (`test/*.e2e-spec.ts`)
 
-These start the **real Nest application** (`Test.createTestingModule` with `AppModule`). They send HTTP requests with **Supertest** and run against a **real PostgreSQL** database. Nothing is mocked except outgoing email (an in-memory inbox, `test/helpers/memory-mail.ts`), so the tests can read verification and reset links.
+These use a real PostgreSQL database. HTTP suites start the Nest application with Supertest, while service-oriented suites call the feature services directly. External boundaries such as email and the payment gateway use test substitutes where needed.
 
 Two styles:
 
 - **`*-http.e2e-spec.ts`**: the HTTP contract. Status codes, error codes (`VALIDATION_ERROR`, `FORBIDDEN`, `NOT_FOUND`, …), response shapes, `401` without a token.
 - **`<feature>.e2e-spec.ts`**: business behaviour with the real database. Points held, paid and refunded; state changes; history rows; emails; what the database contains afterwards.
 
-| Area | Files (tests) |
+| Area | Representative files |
 |---|---|
-| Auth and sessions | `auth-register` (6), `auth-session` (9), `auth-password` (10), `auth-guards` (4), `auth-auto-verify` (4), `trust-proxy` (2) |
-| Profile | `profile-me` (8), `profile-photo` (8), `profile-links` (8), `profile-categories` (9), `profile-public` (5), `profile-tables` (5) |
-| Catalog and pricing | `categories` (8), `category-suggestions` (4), `pricing` (5) |
-| Services and matching | `services` (38), `services-http` (15), `matching` (21), `matching-http` (9) |
-| Bookings and wallet | `bookings` (30), `bookings-http` (22), `gifts` (13) |
-| Disputes and reviews | `disputes` (16), `disputes-http` (8), `reviews` (15), `reviews-http` (8) |
-| Payments and verification | `payments` (27), `payments-http` (9), `verification` (12), `verification-http` (10) |
-| Files | `files` (5) |
-| Admin | `admin-users` (11), `admin-categories` (12), `admin-settings` (6), `admin-bookings` (5), `admin-services` (4), `admin-dashboard` (3) |
-| App basics | `app` (5) |
+| Auth and sessions | `auth-register`, `auth-session`, `auth-password`, `auth-guards`, `auth-auto-verify`, `trust-proxy` |
+| Profile | `profile-me`, `profile-photo`, `profile-links`, `profile-categories`, `profile-public`, `profile-tables` |
+| Catalog and pricing | `categories`, `category-suggestions`, `pricing` |
+| Services and matching | `services`, `services-http`, `matching`, `matching-http` |
+| Bookings and wallet | `bookings`, `bookings-http`, `gifts` |
+| Disputes and reviews | `disputes`, `disputes-http`, `reviews`, `reviews-http` |
+| Payments and verification | `payments`, `payments-http`, `verification`, `verification-http` |
+| Files | `files` |
+| Admin | `admin-users`, `admin-categories`, `admin-settings`, `admin-bookings`, `admin-services`, `admin-dashboard` |
+| App basics | `app` |
 
 ## What the tests cover
 
-- **Authorization:** more than 50 e2e tests are about who may call what. Admin routes are checked to answer `403` to members. Booking and dispute routes answer `403` to anyone who is not a side of the booking. Unverified members get `EMAIL_NOT_VERIFIED` / `PHONE_REQUIRED`. A suspended member's old access token stops working at once.
-- **Concurrency:** 17 e2e tests send the same request several times at once (`Promise.all`) and check that exactly one wins. Examples:
+- **Authorization:** more than 50 e2e tests are about who may call what. Admin routes are checked to answer `403` to members. Private booking, dispute, payment and notification routes return `404` for missing or unowned IDs. The RBAC tests also assert revocation with an existing token. Unverified members get `EMAIL_NOT_VERIFIED` / `PHONE_REQUIRED`. A suspended member's old access token stops working at once.
+- **Concurrency:** E2E tests send the same request several times at once (`Promise.all`) and check that exactly one wins. Examples:
   - the same booking sent 5 times gives one booking and one hold
   - bookings worth more than the balance never push it below 0
   - two payment webhooks add the points once

@@ -2,7 +2,7 @@ import './load-env.js'; // first: .env must be loaded before the checks below
 import { PasswordHasher } from '@nestjs/authentication';
 import { NestFactory } from '@nestjs/core';
 import { DataSource } from 'typeorm';
-import { AppModule } from '../app.module.js';
+import { DemoSeedModule } from './demo/demo-seed.module.js';
 import { BookingsService } from '../bookings/bookings.service.js';
 import { Category } from '../categories/category.entity.js';
 import { DisputesService } from '../disputes/disputes.service.js';
@@ -58,7 +58,7 @@ function assertSafeTarget(): string {
 }
 
 const databaseName = assertSafeTarget();
-const app = await NestFactory.createApplicationContext(AppModule, {
+const app = await NestFactory.createApplicationContext(DemoSeedModule, {
   logger: ['error', 'warn'],
 });
 

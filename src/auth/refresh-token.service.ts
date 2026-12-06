@@ -39,37 +39,40 @@ export class RefreshTokenService {
     raw: string,
     userAgent: string | null,
   ): Promise<{ userId: string; refreshToken: string }> {
-    const current = await this.tokens.findOneBy({ tokenHash: hashToken(raw) });
-    if (!current || current.expiresAt <= new Date()) throw invalidToken();
+    const tokenHash = hashToken(raw);
+    const result = await this.dataSource.transaction(async (manager) => {
+      const tokens = manager.getRepository(RefreshToken);
+      const current = await tokens.findOne({
+        where: { tokenHash },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!current || current.expiresAt <= new Date()) return null;
 
-    const next = generateToken('rt_');
-    const reused = await this.dataSource.transaction(async (manager) => {
-      const spent = await manager.update(
-        RefreshToken,
-        { id: current.id, revokedAt: IsNull() },
-        { revokedAt: new Date() },
-      );
-      if (!spent.affected) return true; // already spent: someone is replaying it
+      if (current.revokedAt) {
+        await this.revokeChain(tokens, current.replacedById);
+        return null;
+      }
 
-      const inserted = await manager.insert(RefreshToken, {
+      const next = generateToken('rt_');
+      const inserted = await tokens.insert({
         userId: current.userId,
         tokenHash: hashToken(next),
         userAgent,
         expiresAt: this.expiry(),
       });
-      await manager.update(
-        RefreshToken,
+      await tokens.update(
         { id: current.id },
-        { replacedById: inserted.identifiers[0].id as string },
+        {
+          revokedAt: new Date(),
+          replacedById: inserted.identifiers[0].id as string,
+        },
       );
-      return false;
+      return { userId: current.userId, refreshToken: next };
     });
 
-    if (reused) {
-      await this.revokeChain(current.replacedById);
-      throw invalidToken();
-    }
-    return { userId: current.userId, refreshToken: next };
+    // Report the refusal after the transaction commits the chain revocation.
+    if (!result) throw invalidToken();
+    return result;
   }
 
   /** Logout (AUTH-10). Only the owner can revoke; unknown or revoked tokens are ignored. */
@@ -103,15 +106,18 @@ export class RefreshTokenService {
   }
 
   /** Follows replaced_by_id forward and revokes every token still alive in the chain. */
-  private async revokeChain(startId: string | null): Promise<void> {
+  private async revokeChain(
+    tokens: Repository<RefreshToken>,
+    startId: string | null,
+  ): Promise<void> {
     let id = startId;
     while (id) {
-      const token = await this.tokens.findOneBy({ id });
+      const token = await tokens.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!token) return;
-      await this.tokens.update(
-        { id, revokedAt: IsNull() },
-        { revokedAt: new Date() },
-      );
+      if (!token.revokedAt) await tokens.update({ id }, { revokedAt: new Date() });
       id = token.replacedById;
     }
   }

@@ -13,7 +13,7 @@
 <rect x="390" y="100" width="5" height="78" rx="2" fill="#dc2626"/>
 <text x="406" y="122" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="start">Admins (browser)</text>
 <text x="406" y="141" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">Same web app, admin pages</text>
-<text x="406" y="157" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">Same API; admin routes need role ADMIN</text>
+<text x="406" y="157" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">Same API; admin routes require admin grants</text>
 <rect x="750" y="100" width="330" height="78" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.5"/>
 <rect x="750" y="100" width="5" height="78" rx="2" fill="#0d9488"/>
 <text x="766" y="122" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="start">Developers / frontend team</text>
@@ -44,12 +44,12 @@
 <text x="345.0" y="394" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">Express adapter</text>
 <line x1="234" y1="380" x2="252" y2="380" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
 <rect x="456" y="354" width="186" height="52" rx="10" fill="#ffffff" stroke="#a78bfa" stroke-width="1.5"/>
-<text x="549.0" y="376" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">Global JWT guard</text>
+<text x="549.0" y="376" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">JwtAuthGuard</text>
 <text x="549.0" y="394" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">@nestjs/authentication</text>
 <line x1="438" y1="380" x2="456" y2="380" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
 <rect x="660" y="354" width="186" height="52" rx="10" fill="#ffffff" stroke="#a78bfa" stroke-width="1.5"/>
-<text x="753.0" y="376" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">Role / state guards</text>
-<text x="753.0" y="394" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">RequireVerified, RequireAdmin</text>
+<text x="753.0" y="376" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">PermissionsGuard</text>
+<text x="753.0" y="394" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">route grants; verification as needed</text>
 <line x1="642" y1="380" x2="660" y2="380" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
 <rect x="864" y="354" width="186" height="52" rx="10" fill="#ffffff" stroke="#a78bfa" stroke-width="1.5"/>
 <text x="957.0" y="376" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">Zod validation</text>
@@ -122,14 +122,14 @@
 <text x="1012" y="598" font-size="11" font-weight="400" fill="#475569" text-anchor="start">bonus points</text>
 <rect x="1238" y="540" width="224" height="70" rx="10" fill="#ffffff" stroke="#dc2626" stroke-width="1.5"/>
 <rect x="1238" y="540" width="224" height="5" rx="2" fill="#dc2626"/>
-<text x="1250" y="565" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">admin-*</text>
-<text x="1250" y="583" font-size="11" font-weight="400" fill="#475569" text-anchor="start">dashboard, members, catalog,</text>
-<text x="1250" y="598" font-size="11" font-weight="400" fill="#475569" text-anchor="start">bookings, disputes, settings</text>
+<text x="1250" y="565" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">admin + notifications</text>
+<text x="1250" y="583" font-size="11" font-weight="400" fill="#475569" text-anchor="start">admin dashboard and moderation,</text>
+<text x="1250" y="598" font-size="11" font-weight="400" fill="#475569" text-anchor="start">localized in-app notifications</text>
 <text x="48" y="640" font-size="11.5" font-weight="700" fill="#6d28d9" text-anchor="start">SHARED INFRASTRUCTURE MODULES</text>
 <rect x="48" y="652" width="268" height="76" rx="10" fill="#ede9fe" stroke="#a78bfa" stroke-width="1.5"/>
 <text x="60" y="674" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">core</text>
 <text x="60" y="692" font-size="11" font-weight="400" fill="#475569" text-anchor="start">@nestjs/config + Zod env validation</text>
-<text x="60" y="707" font-size="11" font-weight="400" fill="#475569" text-anchor="start">TypeORM (pg), migrations only</text>
+<text x="60" y="707" font-size="11" font-weight="400" fill="#475569" text-anchor="start">TypeORM (pg), readiness probes</text>
 <text x="60" y="722" font-size="11" font-weight="400" fill="#475569" text-anchor="start">@nestjs/schedule</text>
 <rect x="329" y="652" width="268" height="76" rx="10" fill="#ede9fe" stroke="#a78bfa" stroke-width="1.5"/>
 <text x="341" y="674" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">settings</text>
@@ -149,11 +149,11 @@
 <text x="1184" y="707" font-size="11" font-weight="400" fill="#475569" text-anchor="start">AppException, pagination, error codes</text>
 <rect x="48" y="744" width="1404" height="46" rx="10" fill="#ffffff" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text x="64" y="764" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="start">Scheduled jobs (@Cron, in the same process)</text>
-<text x="64" y="781" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">every 5 min: expire-pending-bookings · auto-complete-bookings · session-reminders · expire-pending-payments   ·   daily 03:00: purge-expired-auth-tokens   ·   batches of 100, FOR UPDATE SKIP LOCKED, safe on several instances</text>
+<text x="64" y="781" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">Every 5 min: booking expiry, auto-completion, reminders and payment expiry. Daily: expired tokens and old notifications.</text>
 <rect x="30" y="850" width="430" height="108" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
 <rect x="30" y="850" width="5" height="108" rx="2" fill="#2563eb"/>
 <text x="46" y="872" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="start">PostgreSQL 17</text>
-<text x="46" y="891" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">19 tables, schema changed only by TypeORM migrations</text>
+<text x="46" y="891" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">20 application tables, versioned migrations</text>
 <text x="46" y="907" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">transactions + row locks for points and bookings</text>
 <text x="46" y="923" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">CHECK constraints, partial unique indexes</text>
 <text x="46" y="939" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">see docs/database/erd.svg</text>
@@ -202,17 +202,17 @@
 <line x1="495" y1="1034" x2="516" y2="1034" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
 <rect x="759" y="1002" width="222" height="64" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
 <text x="870.0" y="1022" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">GitHub Actions</text>
-<text x="870.0" y="1040" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">push to main runs</text>
-<text x="870.0" y="1055" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">docker-image.yml</text>
+<text x="870.0" y="1040" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">main push passes CI, then</text>
+<text x="870.0" y="1055" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">publishes the tested commit</text>
 <line x1="738" y1="1034" x2="759" y2="1034" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
 <rect x="1002" y="1002" width="222" height="64" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
 <text x="1113.0" y="1022" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">GHCR</text>
-<text x="1113.0" y="1040" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">image tags :main and</text>
-<text x="1113.0" y="1055" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">:sha-&lt;commit&gt; (rollback)</text>
+<text x="1113.0" y="1040" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">image tagged by full commit SHA</text>
+<text x="1113.0" y="1055" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">and identified by digest</text>
 <line x1="981" y1="1034" x2="1002" y2="1034" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
 <rect x="1245" y="1002" width="222" height="64" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
 <text x="1356.0" y="1022" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">Server</text>
-<text x="1356.0" y="1040" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">run migrations, then</text>
-<text x="1356.0" y="1055" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">start the new :main image</text>
+<text x="1356.0" y="1040" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">migrate from the new image, then</text>
+<text x="1356.0" y="1055" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">verify readiness before traffic</text>
 <line x1="1224" y1="1034" x2="1245" y2="1034" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
 </svg>

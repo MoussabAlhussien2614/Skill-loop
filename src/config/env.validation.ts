@@ -35,7 +35,8 @@ export const envSchema = z
     }),
     APP_URL: z.url().default('http://localhost:5173'), // frontend base URL, used in email links and payment returns
     MAIL_FROM: z.string().default('Mahara bi Mahara <no-reply@localhost>'),
-    MAIL_HOST: z.string().optional(), // empty = log emails to the console
+    // Blank uses the console in development and disables outgoing mail in production.
+    MAIL_HOST: z.string().optional(),
     MAIL_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
     MAIL_USER: z.string().optional(),
     MAIL_PASSWORD: z.string().optional(),

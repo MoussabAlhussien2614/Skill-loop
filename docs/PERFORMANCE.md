@@ -4,7 +4,7 @@ This page lists the performance decisions that are **in the code today**, with w
 
 ## 1. Indexes designed for the real queries
 
-Every list endpoint and every background job has an index that matches its `WHERE` and `ORDER BY`. All of them are created by the migrations in `src/database/migrations/`.
+Migrations in `src/database/migrations/` create indexes for these query paths. Each entry describes an implemented index, rather than a measured query plan.
 
 | Query | Index |
 |---|---|
@@ -14,16 +14,17 @@ Every list endpoint and every background job has an index that matches its `WHER
 | Wallet history | `idx_wallet_user_created (user_id, created_at)` |
 | Payments list and expiry job | `idx_payments_user_created`, `idx_payments_status_expires` |
 | Booking history | `idx_booking_events_booking_created` |
+| Notification feed and unread count | `idx_notifications_user_created`, partial `idx_notifications_user_unread` |
 | Admin queues | `idx_disputes_status_created`, `idx_verification_requests_status_created`, `idx_admin_actions_admin`, `idx_admin_actions_target` |
 | Visible reviews of a member or a service | **partial** indexes `idx_reviews_reviewee_visible … WHERE is_hidden = false` and `idx_reviews_service_visible … WHERE is_hidden = false AND reviewer_role = 'RECEIVER'` |
 
 The partial indexes include only the rows the public pages read, so they stay smaller than a full index. Composite indexes put the equality column first and the sort column second, so PostgreSQL can read a page in order without sorting.
 
-## 2. Pagination everywhere, with a hard limit
+## 2. Bounded member feeds
 
-Every list that can grow takes `?page=&pageSize=`, with a default of 20 and a **maximum of 50** (`src/common/pagination.ts`). This includes services, bookings, wallet history, reviews, matches, payments and every admin list. A client can't ask for a whole table. Only small, bounded lists are returned whole: the categories, and a member's own links and skill categories (capped by settings). Lists return `{ data, meta: { page, pageSize, total } }` using `findAndCount`, which is one query for the page and one for the total.
+Member feeds such as services, bookings, wallet history, reviews, matches, payments and notifications use `?page=&pageSize=` with a default of 20 and a **maximum of 50** (`src/common/pagination.ts`). Paged results expose `data` and `meta`. The feeds use offset pagination, which can shift under concurrent writes. Categories and point packages have full-list endpoints for catalog management. The schema does not cap those catalog sizes.
 
-## 3. No N+1 queries
+## 3. Joined lists and aggregated reads
 
 - **Lists load their relations in the same query.** For example, bookings load both sides with `relations: { receiver: true, provider: true }`, services load provider and category, and reviews load the reviewer. TypeORM turns this into SQL joins instead of one query per row.
 - **"Find a swap" (`GET /matches`) is one SQL query** (`src/matching/matching.service.ts`). It filters candidates, matches keywords, detects past swaps, computes the balanced price band and orders the results, with `LIMIT/OFFSET` in the database. Nothing is ranked in JavaScript and nothing is stored for matching.
@@ -50,7 +51,7 @@ So a profile or service card is one row read, not an aggregate over reviews or t
   - a bonus given once
 
   A second concurrent request fails on the index and is answered with a clear `409`.
-- **The e2e suite proves it under load:** 17 tests send the same request several times at once and check that exactly one wins, with no deadlock (see [testing/README.md](testing/README.md)).
+- **Concurrency tests exercise these rules.** The E2E suite checks duplicate bookings, wallet balances, and one-time payment credits under concurrent requests. See [Testing](testing/README.md).
 
 ## 6. Background jobs in small batches
 
@@ -60,8 +61,8 @@ Booking jobs:
 
 - **Batches of 100.** The next run takes the rest, so a backlog never produces one huge transaction.
 - **`FOR UPDATE SKIP LOCKED`.** A job skips a booking that a user request is changing at that moment, instead of waiting for it. Two app instances never process the same row.
-- **One transaction per booking.** A failure affects one booking, not the batch.
-- **Session reminders are claimed with one conditional `UPDATE … RETURNING`.** Each reminder is sent once, without a separate read.
+- **One transaction per booking.** Each booking rolls back independently. A failed operation can end the current batch, with remaining due work eligible on later runs.
+- **Session reminders are claimed with one conditional `UPDATE … RETURNING`.** This prevents duplicate claims for the same schedule. Delivery after the claim is best-effort.
 
 Other jobs:
 
@@ -70,7 +71,7 @@ Other jobs:
 
 ## 7. Slow work kept out of the request
 
-- **Emails are sent after the transaction commits, without `await`** (`void this.mail.send…`, `booking-notifier.service.ts`). An SMTP delay or failure never slows down or breaks the API response; it is logged.
+- **Email delivery attempts run after commit without blocking the request** (`void this.mail.send…`, `booking-notifier.service.ts`). A process restart or SMTP failure can lose delivery because there is no durable queue yet.
 - **Files are streamed** from disk (`StreamableFile(createReadStream(…))` in `files.controller.ts`), not loaded into memory.
 - **Public images are cached by browsers.** A public file never changes, because a new upload gets a new random name. So it is served with `Cache-Control: public, max-age=31536000, immutable`. Private files use `private, no-store`.
 

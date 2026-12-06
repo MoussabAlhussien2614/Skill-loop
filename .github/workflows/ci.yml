@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [dev, main]
   push:
-    branches: [dev]
+    branches: [dev, main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -17,9 +17,25 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    # This job name is what branch protection will list as the required status check.
-    name: check
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Unit tests
+        run: npm test
+
+  integration:
+    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -64,17 +80,22 @@ jobs:
 
       - run: npm ci
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Build
-        run: npm run build
-
-      - name: Unit tests
-        run: npm test
-
       - name: Migrations
         run: npm run migration:run
 
       - name: E2E tests
         run: npm run test:e2e
+
+  check:
+    # Keep the required status check stable, including when a prerequisite fails.
+    name: check
+    needs: [checks, integration]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require both jobs to pass
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
+        run: test "$CHECKS_RESULT" = success && test "$INTEGRATION_RESULT" = success

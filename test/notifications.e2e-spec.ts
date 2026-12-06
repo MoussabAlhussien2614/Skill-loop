@@ -231,13 +231,18 @@ describe('Notifications', () => {
       .getCronJob('purge-old-notifications')
       .fireOnTick();
     expect(await repo.findOneBy({ id: staleRead.id })).toBeNull();
-    await cleanup.run(now);
     expect(await repo.findOneBy({ id: staleUnread.id })).not.toBeNull();
-    const rows = await repo.find({
-      where: { userId: user.id },
-      order: { createdAt: 'DESC' },
-    });
+    const listNewest = () =>
+      repo.find({
+        where: { userId: user.id },
+        order: { createdAt: 'DESC' },
+      });
+    const rows = await listNewest();
     expect(rows).toHaveLength(200);
     expect(rows.at(-1)?.createdAt).toEqual(new Date(now.getTime() - 199_000));
+
+    await cleanup.run(now);
+    expect(await listNewest()).toEqual(rows);
+    expect(await repo.findOneBy({ id: staleUnread.id })).not.toBeNull();
   });
 });

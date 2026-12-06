@@ -27,7 +27,8 @@
     "migration:show": "npm run build && typeorm -d dist/database/data-source.js migration:show",
     "seed:admin": "npm run build && node dist/database/seed-admin.js",
     "seed:demo": "npm run build && node dist/database/seed-demo.js",
-    "seed:demo-server": "npm run build && node dist/database/seed-demo-server.js"
+    "seed:demo-server": "npm run build && node dist/database/seed-demo-server.js",
+    "seed:demo-booking-history": "npm run build && node dist/database/seed-demo-booking-history.js"
   },
   "dependencies": {
     "@nestjs/authentication": "^0.1.8",

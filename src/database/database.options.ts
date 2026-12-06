@@ -8,7 +8,7 @@ import { migrations } from './migrations/index.js';
  * Entities and migrations are imported, not globbed, so this works the same
  * in development, production, tests and the CLI.
  */
-export function databaseOptions(url: string): DataSourceOptions {
+export function databaseOptions(url: string) {
   return {
     type: 'postgres',
     url,
@@ -21,5 +21,5 @@ export function databaseOptions(url: string): DataSourceOptions {
     // (`npm run migration:run`), never on app boot: several instances
     // starting together would race to apply them.
     migrationsRun: false,
-  };
+  } satisfies DataSourceOptions;
 }
